@@ -1,59 +1,18 @@
-import { OctagonAlert, Power, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { OctagonAlert, Power } from "lucide-react";
 
-export default function EmergencyStop({ active, onStop, onDisarm }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function triggerStop() {
-    setBusy(true);
-    setError("");
-    try {
-      await onStop();
-    } catch (stopError) {
-      setError(stopError?.message || "Emergency stop request failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function disarm() {
-    setError("");
-    try {
-      await onDisarm();
-    } catch (stopError) {
-      setError(stopError?.message || "Balance-off request failed.");
-    }
-  }
-
-  return (
-    <section
-      className={`estop-panel ${active ? "is-active" : ""}`}
-      aria-labelledby="estop-heading"
-    >
-      <span className="estop-symbol" aria-hidden="true">
-        <ShieldAlert size={21} />
-      </span>
-      <div className="estop-copy">
-        <h2 id="estop-heading">Emergency stop</h2>
-        <p>
-          Stops wheel and leg outputs. Keep your physical power cutoff nearby.
-        </p>
-        {error ? <span className="estop-error">{error}</span> : null}
-      </div>
-      <div className="estop-state">
-        {onDisarm ? <button className="quick-disarm-button" type="button" onClick={disarm} disabled={active}><Power size={16} aria-hidden="true" /><span>Balance off</span></button> : null}
-        <button
-          className="estop-btn"
-          type="button"
-          onClick={triggerStop}
-          disabled={busy}
-          title="Immediately stop wheel and leg outputs"
-        >
-          <OctagonAlert size={19} aria-hidden="true" />
-          {busy ? "Sending…" : active ? "STOP ACTIVE" : "STOP NOW"}
-        </button>
-      </div>
-    </section>
-  );
+export default function EmergencyStop({ active, feedback, onDisarm, preview, pending }) {
+  const request = async () => {
+    try { await onDisarm(); } catch {}
+  };
+  return <section className={"cutoff" + (active ? " is-active" : "")} aria-label="Emergency stop">
+    <OctagonAlert size={18} aria-hidden="true" />
+    <div>
+      <b>{preview ? "Offline preview" : active ? "ESP32 stop active" : "Emergency stop"}</b>
+      <span>{preview ? "Controls disconnected" : "Cloud stops can lag. Support the body and cut servo power for an immediate stop."}</span>
+      {feedback && <small role="status">{feedback}</small>}
+    </div>
+    <button type="button" onClick={request} disabled={preview} title="Request neutral outputs for all four servos">
+      <Power size={17} aria-hidden="true" />{pending ? "Retry off" : "All off"}
+    </button>
+  </section>;
 }

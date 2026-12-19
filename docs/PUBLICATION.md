@@ -1,5 +1,7 @@
 # Public source snapshot — 12 October 2026
 
+This page records the October snapshot. See [verification and reproduction](VERIFICATION.md) for the December dashboard, firmware candidate and release trials.
+
 This update collects the current React/CAD/USB dashboard, V17 commissioning firmware, and dated offline engineering experiments in one repository. V17 controller and Wi-Fi-manager source files were copied without changing their control behavior. Repository preparation did not connect to a robot, upload firmware, or transfer trained weights to hardware.
 
 ## What is included

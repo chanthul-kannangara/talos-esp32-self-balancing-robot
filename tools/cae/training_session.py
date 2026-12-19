@@ -43,6 +43,26 @@ class PostureTrainingEnv(LegacyPostureTrainingEnv):
         return observation, reward, terminated, truncated, info
 
 
+class TrackingTrainingEnv(PostureTrainingEnv):
+    def reset(self, **kwargs):
+        self.sag_frames = 0
+        self.limit_frames = 0
+        return super().reset(**kwargs)
+
+    def step(self, action):
+        observation, reward, terminated, truncated, info = super().step(action)
+        hip_ranges = self.model.jnt_range[[self.model.joint("left_hip").id,
+                                           self.model.joint("right_hip").id]]
+        limit_error = np.maximum(hip_ranges[:, 0] - self.encoder, self.encoder - hip_ranges[:, 1])
+        tracking_error = np.max(np.abs(self.encoder - self.q_target))
+        self.sag_frames = self.sag_frames + 1 if tracking_error > math.radians(3) else 0
+        self.limit_frames = self.limit_frames + 1 if np.max(limit_error) > math.radians(1) else 0
+        if not terminated and (self.sag_frames >= 75 or self.limit_frames >= 10):
+            reward -= 12.0
+            terminated = True
+        return observation, reward, terminated, truncated, info
+
+
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -67,7 +87,8 @@ def prepare(source, destination):
     print(f"Prepared separate offline experiment: {destination}", flush=True)
 
 
-def train(destination, steps, seed, label, resume=None, vary_height=False, posture_objective=False):
+def train(destination, steps, seed, label, resume=None, vary_height=False, posture_objective=False,
+          tracking_objective=False):
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.callbacks import CheckpointCallback, EvalCallback
@@ -87,6 +108,8 @@ def train(destination, steps, seed, label, resume=None, vary_height=False, postu
         shutil.copy2(path, snapshot / filename)
         source_hashes[filename] = digest(path)
     environment_class = PostureTrainingEnv if posture_objective else TalosEnv
+    if tracking_objective:
+        environment_class = TrackingTrainingEnv
     environment = DummyVecEnv([lambda: Monitor(environment_class(destination, randomize=True,
                                                        vary_height=vary_height))])
     evaluation = DummyVecEnv([lambda: Monitor(environment_class(destination, seconds=10,
@@ -94,6 +117,8 @@ def train(destination, steps, seed, label, resume=None, vary_height=False, postu
     if resume:
         environment = VecNormalize.load(str(resume / "normalization.pkl"), environment)
         policy = PPO.load(str(resume / "final.zip"), env=environment, device="cpu")
+        if tracking_objective:
+            policy.set_random_seed(seed)
     else:
         environment = VecNormalize(environment, norm_obs=True, norm_reward=False,
                                    clip_obs=10.0)
@@ -121,7 +146,9 @@ def train(destination, steps, seed, label, resume=None, vary_height=False, postu
         "total_steps_in_policy": policy.num_timesteps, "seed": seed,
         "wall_seconds": time.perf_counter() - started,
         "height_curriculum": vary_height, "resume": str(resume) if resume else None,
-        "reward_variant": "dense_posture_v2_nonnegative_alive_reward" if posture_objective else "original",
+        "reward_variant": environment_class.__name__,
+        "tracking_termination": {"error_deg": 3, "frames": 75, "limit_overshoot_deg": 1,
+                                 "overshoot_frames": 10, "terminal_penalty": 12} if tracking_objective else None,
         "source_snapshot_sha256": source_hashes,
         "observations": 21, "actions": 4, "physics_hz": 500, "commands_hz": 50,
         "model_sha256": digest(destination / "simulation" / "talos.xml"),
@@ -359,6 +386,7 @@ def main():
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--height-curriculum", action="store_true")
     parser.add_argument("--posture-objective", action="store_true")
+    parser.add_argument("--tracking-objective", action="store_true")
     parser.add_argument("--seconds", type=float, default=10)
     parser.add_argument("--seed-offset", type=int, default=0)
     parser.add_argument("--case", default="nominal_pitch_+0")
@@ -368,7 +396,8 @@ def main():
         prepare(arguments.source, arguments.destination)
     elif arguments.mode == "train":
         train(arguments.destination, arguments.steps, arguments.seed, arguments.label,
-              arguments.resume, arguments.height_curriculum, arguments.posture_objective)
+              arguments.resume, arguments.height_curriculum, arguments.posture_objective,
+              arguments.tracking_objective)
     elif arguments.mode == "evaluate":
         evaluate(arguments.destination, arguments.label, arguments.seconds, arguments.seed_offset)
     else:

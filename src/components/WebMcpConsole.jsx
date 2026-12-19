@@ -303,32 +303,10 @@ export default function WebMcpConsole({ isOpen, onClose, tools, executionLogs, e
           {activeTab === "docs" && (
             <div className="webmcp-docs">
               <div className="webmcp-docs-card">
-                <h3>Connecting Autonomous AI Agents to TALOS via WebMCP</h3>
-                <p>
-                  Any browser-based AI agent (including Chrome Model Context Extensions, OpenAI Operator, or custom autonomous agents)
-                  can discover the tools on this page via:
-                </p>
-                <pre><code>{`// Native W3C WebML Standard
-const tools = navigator.modelContext.getTools();
-
-// Execute a tool directly
-const telemetry = await navigator.modelContext.executeTool("talos_get_telemetry");
-
-// Drive the robot forward
-await navigator.modelContext.executeTool("talos_motion_command", { direction: "forward" });
-
-// Dynamically lower ride height
-await navigator.modelContext.executeTool("talos_set_leg_posture", { legPosition: 30, legSpeed: 80 });`}</code></pre>
-
-                <h4>Example Agent System Prompt</h4>
-                <pre><code>{`You are an autonomous robotics agent connected to the TALOS two-wheeled self-balancing robot through the WebMCP (Web Model Context Protocol) interface.
-Available Tools:
-- talos_get_telemetry: monitor robot pitch, battery, and stabilization.
-- talos_motion_command: command directional movement (forward, backward, left, right, stop).
-- talos_set_leg_posture: actively adjust ride height and leg extension.
-- talos_emergency_stop: instantly disarm motors in emergency.
-
-Always check telemetry before commanding high-speed maneuvers, and monitor tiltAlert.`}</code></pre>
+                <h3>Operator tools</h3>
+                <p>Inspect telemetry before requesting a change. Null readings mean missing or stale data. This panel cannot measure battery charge, wheel rotation or physical servo power.</p>
+                <p>Changes require operator confirmation. For motion, also complete the support check in Control. The ESP32 can refuse a request even after you confirm.</p>
+                <p>Stop drive ends a drive pulse, not balance. All off requests neutral outputs over the network. Do not rely on cloud delivery for immediate cutoff.</p>
               </div>
             </div>
           )}

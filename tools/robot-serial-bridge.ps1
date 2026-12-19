@@ -1,17 +1,22 @@
 param(
-  [string]$PortName = "COM9",
+  [string]$PortName,
   [int]$BaudRate = 115200
 )
 
 $ErrorActionPreference = "Stop"
-$databaseUrl = "https://esp32-self-balancing-robot-default-rtdb.asia-southeast1.firebasedatabase.app"
-$statusUrl = "$databaseUrl/robot/status.json"
+if ($PortName -notmatch '^COM[1-9][0-9]*$') {
+  throw "Select the intended Windows serial port explicitly with -PortName."
+}
+if (-not $env:TALOS_BRIDGE_DATABASE_URL -or $env:TALOS_BRIDGE_DATABASE_URL -notmatch '^https://[a-zA-Z0-9.-]+/?$') {
+  throw "Set TALOS_BRIDGE_DATABASE_URL to a dedicated legacy test database before opening a serial port."
+}
+$nodePath = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $serialPort = [System.IO.Ports.SerialPort]::new($PortName, $BaudRate, "None", 8, "One")
 $serialPort.NewLine = "`n"
 $serialPort.ReadTimeout = 1500
 $serialPort.Open()
 $writerInfo = [System.Diagnostics.ProcessStartInfo]::new()
-$writerInfo.FileName = "C:\Program Files\nodejs\node.exe"
+$writerInfo.FileName = $nodePath
 $writerInfo.Arguments = "`"$PSScriptRoot\firebase-status-writer.mjs`""
 $writerInfo.UseShellExecute = $false
 $writerInfo.RedirectStandardInput = $true
@@ -36,7 +41,7 @@ $status = @{
   encodersHealthy = $false
   wifiRssi = 0
   loopTimeUs = 2000
-  transport = "usb-com9"
+  transport = "usb-$($PortName.ToLowerInvariant())"
   updatedAt = @{ ".sv" = "timestamp" }
 }
 

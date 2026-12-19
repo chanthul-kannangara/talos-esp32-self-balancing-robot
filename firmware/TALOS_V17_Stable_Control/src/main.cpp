@@ -389,7 +389,7 @@ constexpr uint32_t TELEMETRY_INTERVAL_MS = 1000;
 
 // ----------------------- Wi-Fi + Firebase bridge ----------------------------
 const char *FIREBASE_DATABASE_URL =
-    "https://esp32-self-balancing-robot-default-rtdb.asia-southeast1.firebasedatabase.app";
+    "https://talos.example.invalid";
 constexpr uint32_t FIREBASE_CONTROL_POLL_MS = 250;
 constexpr uint32_t FIREBASE_STATUS_PUSH_MS = 1500;
 constexpr uint32_t FIREBASE_POSE_PUSH_MS = 200;

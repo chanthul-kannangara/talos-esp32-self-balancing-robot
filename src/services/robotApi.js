@@ -2,10 +2,10 @@ import {
   DEFAULT_CAMERA_URL,
   initialCameraState,
   initialControlState,
-  initialRobotStatus,
 } from "../data/mockStatus";
 import { database } from "./firebaseClient";
-import { onValue, ref, serverTimestamp, set, update } from "firebase/database";
+import { onValue, ref, serverTimestamp, update } from "firebase/database";
+import { actionPatch, createActionRequest, readActionResult } from "./controlProtocol.mjs";
 
 const ROBOT_ROOT_PATH = "robot";
 const CONTROL_PATH = `${ROBOT_ROOT_PATH}/control`;
@@ -18,11 +18,35 @@ const ALLOWED_WIFI_ACTIONS = new Set([
   "remove",
   "reorder",
 ]);
-const ALLOWED_POSTURE_ACTIONS = new Set([
-  "capture-bent",
-  "capture-extended",
-  "bench-hold",
-]);
+
+export function requestRobotAction(status, action, values = {}, signal) {
+  const request = createActionRequest(status, action, values);
+  return new Promise((resolve, reject) => {
+    let unsubscribe = () => {};
+    let finished = false;
+    const finish = (error, result) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+      unsubscribe();
+      if (error) reject(error); else resolve(result);
+    };
+    const cancel = () => finish(new DOMException("New request took priority. Verify current ESP32 outputs.", "AbortError"));
+    const timer = setTimeout(() => finish(new Error(
+      "No robot acknowledgement within 18 seconds. Outcome unknown: check live state; do not assume movement stopped. Use physical power cutoff if needed.",
+    )), 18000);
+    if (signal?.aborted) return cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
+    unsubscribe = onValue(ref(database, `${ROBOT_ROOT_PATH}/status/actionAck`), (snapshot) => {
+      const result = readActionResult(snapshot.val(), request.id);
+      if (result) finish(result.accepted ? null : new Error(result.message), result);
+    }, (error) => finish(error));
+    if (finished) return unsubscribe();
+    update(ref(database, CONTROL_PATH), { ...actionPatch(request), updatedAt: serverTimestamp() })
+      .catch((error) => finish(error));
+  });
+}
 
 function createRequestId(prefix) {
   const id =
@@ -80,7 +104,6 @@ function normalizeBalanceTuning(tuning = {}) {
 
 const defaultRobotState = {
   control: { ...initialControlState },
-  status: { ...initialRobotStatus },
   camera: { ...initialCameraState },
 };
 
@@ -128,8 +151,10 @@ export function createRobotState(firebaseValue = {}) {
   ]) {
     if (firebaseStatus[key] !== undefined) reportedTuning[key] = firebaseStatus[key];
   }
-  const tuningReported = Object.keys(reportedTuning).length > 0;
-  const reportedFallLimit = Number(firebaseStatus.fallAngleLimitDeg);
+  const tuningReported = Object.keys(defaultRobotState.control.tuning).every(
+    key => Number.isFinite(reportedTuning[key]),
+  );
+  const reportedFallLimit = firebaseStatus.fallAngleLimitDeg;
   const requestedFallLimit = Number(firebaseControl.fallAngleLimitDeg);
   const effectiveFallLimit = ALLOWED_FALL_LIMITS.has(reportedFallLimit)
     ? reportedFallLimit
@@ -154,11 +179,15 @@ export function createRobotState(firebaseValue = {}) {
       tuning: requestedTuning,
     },
     status: {
-      ...defaultRobotState.status,
       ...firebaseStatus,
+      online: firebaseStatus.online === true,
+      savedArmRequested: firebaseControl.armed === true,
+      requestedMode: firebaseControl.mode ?? "manual",
+      updatedAt: Number.isFinite(firebaseStatus.updatedAt) ? firebaseStatus.updatedAt : 0,
       jointSupported: firebaseStatus.jointControlSupported === true,
       benchMode: firebaseStatus.benchModeActive === true,
       fallAngleLimitDeg: effectiveFallLimit,
+      cutoffReported: ALLOWED_FALL_LIMITS.has(reportedFallLimit),
       settingsReported: tuningReported,
       tuning: {
         ...requestedTuning,
@@ -173,19 +202,10 @@ export function createRobotState(firebaseValue = {}) {
   };
 }
 
-export async function sendCommand(command) {
-  // Firebase Realtime Database path:
-  // robot/control/command = "stop" | "forward" | "backward" | "left" | "right"
-  // The ESP32 reads this high-level command and runs balancing locally.
-  return update(ref(database, CONTROL_PATH), {
-    command,
-    motionRevision: Date.now(),
-    updatedAt: serverTimestamp(),
-  });
-}
-
 export async function updateSpeed(speed) {
-  const normalizedSpeed = Number(speed);
+  const normalizedSpeed = finiteNumber(speed, "Speed");
+  if (!Number.isInteger(normalizedSpeed) || normalizedSpeed < 0 || normalizedSpeed > 100)
+    throw new RangeError("Wheel limit must be an integer from 0 to 100.");
 
   return update(ref(database, CONTROL_PATH), {
     speed: normalizedSpeed,
@@ -193,54 +213,9 @@ export async function updateSpeed(speed) {
   });
 }
 
-export async function updateLegHeight(legPosition, legSpeed) {
-  const normalizedPosition = Math.round(finiteNumber(legPosition, "Leg extension"));
-  const normalizedSpeed = Math.round(finiteNumber(legSpeed, "Leg movement speed"));
-  if (normalizedPosition < 0 || normalizedPosition > 100) {
-    throw new RangeError("Leg extension must be between 0 and 100 percent.");
-  }
-  if (normalizedSpeed < 0 || normalizedSpeed > 100) {
-    throw new RangeError("Leg movement speed must be between 0 and 100 percent.");
-  }
-
-  return update(ref(database, CONTROL_PATH), {
-    legPosition: normalizedPosition,
-    legSpeed: normalizedSpeed,
-    heightCommandRevision: Date.now(),
-    updatedAt: serverTimestamp(),
-  });
-}
-
 export async function updateLegAssist(legAssist) {
   return update(ref(database, CONTROL_PATH), {
     legAssist: Boolean(legAssist),
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function updateJointAngles(leftBendDeg, rightBendDeg, speedDps) {
-  const targets = {
-    leftBendDeg: finiteNumber(leftBendDeg, "Left bend angle"),
-    rightBendDeg: finiteNumber(rightBendDeg, "Right bend angle"),
-    speedDps: finiteNumber(speedDps, "Joint speed"),
-  };
-  if (targets.leftBendDeg < 0 || targets.leftBendDeg > 160 ||
-      targets.rightBendDeg < 0 || targets.rightBendDeg > 160 ||
-      targets.speedDps < 1 || targets.speedDps > 15) {
-    throw new RangeError("Bend must be within 0–160° and speed within 1–15°/s. The ESP32 also enforces its calibrated limits.");
-  }
-  return update(ref(database, CONTROL_PATH), {
-    jointTargets: targets,
-    jointCommandRevision: Date.now(),
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function updateArmed(armed) {
-  return update(ref(database, CONTROL_PATH), {
-    armed: Boolean(armed),
-    command: "stop",
-    motionRevision: Date.now(),
     updatedAt: serverTimestamp(),
   });
 }
@@ -270,21 +245,13 @@ export async function applyBalanceTuning(tuning) {
 
 export async function stopAndDisarm() {
   return update(ref(database, CONTROL_PATH), {
-    armed: false,
-    command: "stop",
-    motionRevision: Date.now(),
+    ...actionPatch(null),
     updatedAt: serverTimestamp(),
   });
 }
 
 export async function triggerEmergencyStop() {
-  return update(ref(database, CONTROL_PATH), {
-    armed: false,
-    command: "stop",
-    motionRevision: Date.now(),
-    emergencyStopNonce: Date.now(),
-    updatedAt: serverTimestamp(),
-  });
+  return stopAndDisarm();
 }
 
 export async function requestWifiAction(action, options = {}) {
@@ -316,35 +283,29 @@ export async function requestWifiAction(action, options = {}) {
   });
 }
 
-export async function requestPostureCalibration(action) {
-  if (!ALLOWED_POSTURE_ACTIONS.has(action)) {
-    throw new RangeError("Unsupported posture calibration action.");
-  }
-
-  return update(ref(database, CONTROL_PATH), {
-    postureCommand: {
-      id: createRequestId("posture"),
-      action,
-    },
-    updatedAt: serverTimestamp(),
-  });
-}
-
 export async function updateMode(mode) {
+  if (!["manual", "balance-only"].includes(mode)) throw new Error("Unsupported drive mode.");
   return update(ref(database, CONTROL_PATH), {
     mode,
     updatedAt: serverTimestamp(),
   });
 }
 
-export function listenToRobotStatus(callback) {
+export function listenToRobotStatus(callback, onError, onConnection) {
   if (typeof callback !== "function") {
     return createRobotState();
   }
 
-  return onValue(ref(database, ROBOT_ROOT_PATH), (snapshot) => {
+  const detachConnection = onConnection && onValue(ref(database, ".info/connected"), snapshot => {
+    onConnection(snapshot.val() === true);
+  }, onError);
+  const detachState = onValue(ref(database, ROBOT_ROOT_PATH), snapshot => {
     callback(createRobotState(snapshot.val() || {}));
-  });
+  }, onError);
+  return () => {
+    detachState();
+    detachConnection?.();
+  };
 }
 
 export async function saveCameraUrl(url) {
@@ -352,10 +313,6 @@ export async function saveCameraUrl(url) {
 
   return update(ref(database, CAMERA_PATH), {
     streamUrl,
-    online: Boolean(streamUrl),
+    online: false,
   });
-}
-
-export async function seedRobotDefaults() {
-  return set(ref(database, ROBOT_ROOT_PATH), createRobotState());
 }

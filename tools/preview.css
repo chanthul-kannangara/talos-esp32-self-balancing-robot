@@ -1,0 +1,22 @@
+.demo-bar { color: var(--accent); }
+.demo-bar b { color: var(--text); }
+.demo-bar select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--pill);
+  min-height: 42px;
+  padding: 6px 12px;
+  outline-offset: 2px;
+  background: var(--surface);
+  color: var(--text);
+  font: 550 13px var(--ui-font);
+}
+@media (max-width: 900px) {
+  .demo-bar > div { flex-direction: column; }
+}
+@media (max-width: 620px) {
+  .demo-bar { gap: 7px; }
+  .demo-bar b { line-height: 1.2; }
+  .demo-bar > div span { display: none; }
+  .demo-bar select { font-size: 12px; width: min(40vw, 160px); padding-inline: 8px; }
+  .demo-bar button { min-width: 76px; font-size: 12px; gap: 5px; padding-inline: 6px; }
+}

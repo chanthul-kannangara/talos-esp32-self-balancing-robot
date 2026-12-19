@@ -1,0 +1,6 @@
+#pragma once
+namespace deviceIdentity {
+constexpr char apiKey[] = "";
+constexpr char email[] = "";
+constexpr char password[] = "";
+}

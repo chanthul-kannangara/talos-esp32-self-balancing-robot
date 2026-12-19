@@ -1,0 +1,353 @@
+{
+  "seed": 13122026,
+  "gains": [
+    2.9894864968903923,
+    0.48999112497077285,
+    1.0535851558327733,
+    -0.001756611720728205,
+    0.006098281851695057
+  ],
+  "history": [
+    {
+      "round": 1,
+      "mean": [
+        2.8399650964061505,
+        0.4005819482053078,
+        1.0520902121117262,
+        -0.00026359550889226794,
+        0.014545988500608325
+      ],
+      "best_score": 2.8384532054702927,
+      "steps": 7814,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3203563,
+          "pitch_deg": -7.6279094775933824,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 1.0940716168558353
+        },
+        {
+          "name": "fit",
+          "seed": 3766751,
+          "pitch_deg": -4.40810659947413,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 1.050581285964568
+        },
+        {
+          "name": "fit",
+          "seed": 3841565,
+          "pitch_deg": -4.7181825694763715,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 0.9972464129215993
+        },
+        {
+          "name": "fit",
+          "seed": 3646365,
+          "pitch_deg": -5.701435415618761,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 1.007825233259041
+        },
+        {
+          "name": "fit",
+          "seed": 3435714,
+          "pitch_deg": -6.040872347013991,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 1.0878074143884375
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "mean": [
+        2.90401208136561,
+        0.42765038830452445,
+        1.0554824557712896,
+        -0.0015899298084761236,
+        0.011981354965201339
+      ],
+      "best_score": 2.8268194608383763,
+      "steps": 8736,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3961992,
+          "pitch_deg": -6.709923524960458,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 0.9689249099102696
+        },
+        {
+          "name": "fit",
+          "seed": 3420283,
+          "pitch_deg": -5.067900689552186,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 1.1218772248909048
+        },
+        {
+          "name": "fit",
+          "seed": 3208487,
+          "pitch_deg": -8.537261172445815,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 0.990708957955386
+        },
+        {
+          "name": "fit",
+          "seed": 3150642,
+          "pitch_deg": -3.066602201701185,
+          "randomize": true,
+          "push_n": 0.6,
+          "lag_factor": 1.0822823807402744
+        },
+        {
+          "name": "fit",
+          "seed": 3760616,
+          "pitch_deg": -7.329549399485066,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 1.1430191084205261
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "mean": [
+        2.948097129738853,
+        0.45466245539982625,
+        1.0555088646227329,
+        -0.0013701192456956528,
+        0.0028015306575600216
+      ],
+      "best_score": 2.829076590707529,
+      "steps": 9000,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3975558,
+          "pitch_deg": -6.161635759940925,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 0.9632222736359052
+        },
+        {
+          "name": "fit",
+          "seed": 3397624,
+          "pitch_deg": -2.9867828711317754,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 0.9626590617587969
+        },
+        {
+          "name": "fit",
+          "seed": 3805928,
+          "pitch_deg": -6.479031092488661,
+          "randomize": false,
+          "push_n": 0.0,
+          "lag_factor": 1.06339605778609
+        },
+        {
+          "name": "fit",
+          "seed": 3729418,
+          "pitch_deg": -7.805232834217068,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 0.905832375316841
+        },
+        {
+          "name": "fit",
+          "seed": 3388214,
+          "pitch_deg": -7.519964372286334,
+          "randomize": true,
+          "push_n": -0.6,
+          "lag_factor": 1.0407515870845443
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "mean": [
+        2.990202703835002,
+        0.47271753970447167,
+        1.054460864415256,
+        -0.002128743561781746,
+        0.010643767735634389
+      ],
+      "best_score": 2.8192336157152766,
+      "steps": 8942,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3582068,
+          "pitch_deg": -6.957182615067185,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 0.9167553520660513
+        },
+        {
+          "name": "fit",
+          "seed": 3388201,
+          "pitch_deg": -3.9692976720699162,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 0.9867844672306989
+        },
+        {
+          "name": "fit",
+          "seed": 3022945,
+          "pitch_deg": -4.163202861057374,
+          "randomize": false,
+          "push_n": 0.0,
+          "lag_factor": 1.025820322589896
+        },
+        {
+          "name": "fit",
+          "seed": 3945220,
+          "pitch_deg": -3.3974143146881195,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 1.0719246807282823
+        },
+        {
+          "name": "fit",
+          "seed": 3167962,
+          "pitch_deg": -3.9587206245375413,
+          "randomize": true,
+          "push_n": 0.6,
+          "lag_factor": 1.0550043165077432
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "mean": [
+        3.039111876618331,
+        0.4803332911965026,
+        1.0537775391689161,
+        -0.0011081519486824721,
+        0.0039176293238975
+      ],
+      "best_score": 2.8309620082939326,
+      "steps": 9000,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3936719,
+          "pitch_deg": -5.851661072880087,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 1.1141432453182476
+        },
+        {
+          "name": "fit",
+          "seed": 3132601,
+          "pitch_deg": -4.582222545840222,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 0.9458520413136465
+        },
+        {
+          "name": "fit",
+          "seed": 3200351,
+          "pitch_deg": -6.118649550271264,
+          "randomize": false,
+          "push_n": 0.0,
+          "lag_factor": 1.1426514904817107
+        },
+        {
+          "name": "fit",
+          "seed": 3676521,
+          "pitch_deg": -7.293418509604033,
+          "randomize": true,
+          "push_n": -0.6,
+          "lag_factor": 1.0104625895282613
+        },
+        {
+          "name": "fit",
+          "seed": 3064766,
+          "pitch_deg": -3.3738647441389995,
+          "randomize": true,
+          "push_n": 0.0,
+          "lag_factor": 0.9854803394632343
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "mean": [
+        2.9894864968903923,
+        0.48999112497077285,
+        1.0535851558327733,
+        -0.001756611720728205,
+        0.006098281851695057
+      ],
+      "best_score": 2.824926608725509,
+      "steps": 8981,
+      "cases": [
+        {
+          "name": "fit",
+          "seed": 3872038,
+          "pitch_deg": -4.650542658771491,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 1.0858441053696466
+        },
+        {
+          "name": "fit",
+          "seed": 3187099,
+          "pitch_deg": -3.8961316506440946,
+          "randomize": false,
+          "push_n": 0.6,
+          "lag_factor": 1.0570733437276596
+        },
+        {
+          "name": "fit",
+          "seed": 3624634,
+          "pitch_deg": -4.673095069172862,
+          "randomize": false,
+          "push_n": -0.6,
+          "lag_factor": 1.0484382757685877
+        },
+        {
+          "name": "fit",
+          "seed": 3789777,
+          "pitch_deg": -6.972377259798799,
+          "randomize": true,
+          "push_n": 0.6,
+          "lag_factor": 0.9765288929282439
+        },
+        {
+          "name": "fit",
+          "seed": 3734448,
+          "pitch_deg": -5.095464293089056,
+          "randomize": true,
+          "push_n": 0.6,
+          "lag_factor": 0.910329376159822
+        }
+      ]
+    }
+  ],
+  "population": 12,
+  "sim_only": true,
+  "algorithm": "cross-entropy policy search",
+  "actor": "estimated pitch, gyro, hip encoders/rates, targets, command memory, nominal CAD",
+  "fixture": "16 N support tapering to zero in 1.4 s; virtual pitch spring until settled",
+  "hardware_validated": false,
+  "nominal_pitch_deg": -5.95157059348024,
+  "sha256": {
+    "commissioning_trial.py": "39599c886fd6053c0eceae914e7874b8ccebb7cdfb66baf86c06ef639ba0ee1b",
+    "talos.xml": "9606a1ea1bed8ffe3ee64cfde291cb6a0c5e6075a30101763e5336094839bb80",
+    "model_assumptions.json": "95350503ae811822fa5f641f12fba227ac9fef9cf99cc4ae735465fc5bd5dd47",
+    "results.json": "0b7140bf418e3d5370da71b82c50e8163b18a5d07fd7a795f72a0810a77016d7",
+    "talos_env.py": "2ba248355b42f0eb06907c10d4e421d5afdb9e8b85cd622cf69c8ca55a72d3eb",
+    "train_feedback.py": "764f5b24d9cd781777b99b969b33cb51c0f1d703694a671fd1bee2179a7fbdd6",
+    "training_session.py": "82f33e072d993c956359211c86ccef121a5575c6108c7bb2755b4e333ac4fc69",
+    "analyse.py": "6a634ff69cded660821eff5db1c9ff3ea3a0a2a54406a4344c079a0b95f20714"
+  }
+}

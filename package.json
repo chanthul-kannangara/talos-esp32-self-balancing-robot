@@ -6,11 +6,16 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "demo": "node tools/build-field-review.mjs --demo",
+    "review": "node tools/build-field-review.mjs",
+    "verify": "node tools/verify-control-protocol.mjs && node tools/verify-pose-signal.mjs && node tools/verify-robot-health.mjs && node tools/verify-usb.mjs && node tools/validate-cad-rig.mjs",
+    "verify:rules": "node tools/verify-rules.mjs",
     "preview": "vite preview",
     "camera:relay": "node tools/camera-relay.mjs",
-    "robot:bridge": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/robot-serial-bridge.ps1"
+    "robot:bridge": "powershell -NoProfile -File tools/robot-serial-bridge.ps1"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
     "@vitejs/plugin-react": "^5.0.0",
     "firebase": "^12.14.0",
     "lucide-react": "^0.468.0",

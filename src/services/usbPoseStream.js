@@ -10,6 +10,8 @@ export async function openUsbPoseStream({ onFrame, onError, onClose }) {
   let reader;
   let writer;
   let heartbeat;
+  let lastFrameMs;
+  let receivedBytes = false;
   let stopped = false;
   let closing;
   let readLoop;
@@ -61,6 +63,7 @@ export async function openUsbPoseStream({ onFrame, onError, onClose }) {
         while (!stopped) {
           const { value, done } = await reader.read();
           if (done) break;
+          receivedBytes ||= value.byteLength > 0;
           pending += decoder.decode(value, { stream: true });
           const lines = pending.split("\n");
           pending = lines.pop();
@@ -77,19 +80,36 @@ export async function openUsbPoseStream({ onFrame, onError, onClose }) {
             previousSequence = frame.poseSequence;
             latest = frame;
           }
-          if (latest) onFrame(latest);
+          if (latest && !closing) {
+            lastFrameMs = performance.now();
+            onFrame(latest);
+          }
         }
       } catch (error) {
         if (!stopped) onError(error.message || "USB telemetry interrupted.");
       }
-      if (!stopped) queueMicrotask(close);
+      if (!stopped && !closing) {
+        onError("USB stream ended. Returned to cloud view.");
+        queueMicrotask(close);
+      }
     })();
     await writeCommand("pose-stream on");
-    if (!closing) heartbeat = window.setInterval(() => { writeCommand("pose-stream on").catch(error => { onError(error.message); close(); }); }, 1000);
+    const openedAt = performance.now();
+    if (!closing) heartbeat = window.setInterval(() => {
+      if (closing) return;
+      if (lastFrameMs === undefined ? performance.now() - openedAt >= 10000 : performance.now() - lastFrameMs >= 3000) {
+        const reason = lastFrameMs !== undefined ? "USB pose stream stalled." : receivedBytes ?
+          "USB bytes arrived, but none were valid TALOS pose frames." : "No USB bytes in 10 seconds.";
+        onError(reason + " Returned to cloud view. Check the selected port, cable and firmware.");
+        close();
+        return;
+      }
+      writeCommand("pose-stream on").catch(error => { onError(error.message); close(); });
+    }, 1000);
     return { close, get closed() { return stopped || Boolean(closing); } };
   } catch (error) {
     await close();
-    if (error.name === "NetworkError") throw new Error("Cannot open USB. Close the COM8 serial monitor/bridge, then try again.");
+    if (error.name === "NetworkError") throw new Error("Cannot open USB. Close other serial monitors or bridges, then try again.");
     throw error;
   }
 }

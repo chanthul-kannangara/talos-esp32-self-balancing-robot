@@ -1,0 +1,9 @@
+controller,fixture,centered,cases,released,survived,passed,strict
+prior,False,False,24,24,0,0,0
+initial,False,False,24,24,0,0,0
+fit,False,False,24,24,0,0,0
+fit,True,False,24,22,2,2,2
+fit,False,True,24,24,10,10,0
+prior,True,True,24,22,0,0,0
+initial,True,True,24,22,19,18,18
+fit,True,True,24,22,19,17,17

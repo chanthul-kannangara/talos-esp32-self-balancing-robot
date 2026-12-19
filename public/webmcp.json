@@ -3,12 +3,12 @@
   "webmcp_version": "1.0.0",
   "name": "talos-robot-webmcp",
   "title": "TALOS ESP32 Self-Balancing Robot WebMCP Server",
-  "description": "Exposes real-time teleoperation, attitude telemetry, PID tuning, active leg posture articulation, and safety interlocks via the W3C Web Model Context Protocol (WebMCP) standard.",
+  "description": "Operator dashboard for TALOS. State-changing actions require operator confirmation except stop requests. The ESP32 validates motion.",
   "homepage": "https://talosone.web.app/",
   "author": {
     "name": "Chanthul Kannangara",
     "institution": "NSBM Green University",
-    "url": "https://www.linkedin.com/in/chanthul-kannangara-4554a22b3/"
+    "url": "https://www.linkedin.com/in/chanthul-kannangara/"
   },
   "protocol": {
     "type": "browser-native",
@@ -18,7 +18,7 @@
   "tools": [
     {
       "name": "talos_get_telemetry",
-      "description": "Fetch live sensor telemetry, balance orientation (pitch, roll), battery level, armed state, and subsystem health from the TALOS robot.",
+      "description": "Read recent cloud telemetry. Missing, unmeasured or stale values are null. USB is not a command link.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -26,7 +26,7 @@
     },
     {
       "name": "talos_motion_command",
-      "description": "Drive the robot with directional bias (stop, forward, backward, left, right). The deterministic 200 Hz FreeRTOS loop maintains balance while moving.",
+      "description": "Request a one-second drive pulse during active local balance in Manual mode. Stop ends drive only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -49,7 +49,7 @@
     },
     {
       "name": "talos_set_speed",
-      "description": "Set driving throttle and motion effort percentage (0 to 100%).",
+      "description": "Request a drive limit from 0 to 100 percent with outputs off.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -67,7 +67,7 @@
     },
     {
       "name": "talos_set_armed",
-      "description": "Arm or disarm the balancing control loop. Arming activates the 200 Hz PID wheel motors. Disarming coasts the wheels safely.",
+      "description": "Request balance after normal leg hold, settling and operator checks. False requests All off.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -83,7 +83,7 @@
     },
     {
       "name": "talos_emergency_stop",
-      "description": "Immediate hardware emergency stop. Instantly disarms all wheel and leg actuators, cancels pending commands, and engages safety interlock.",
+      "description": "Request neutral outputs via Firebase. Delivery can be delayed. Use physical power cutoff for immediate stop.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -91,7 +91,7 @@
     },
     {
       "name": "talos_set_leg_posture",
-      "description": "Articulate dual MG996R leg servos to adjust chassis ride height, ground clearance, and pitch trim.",
+      "description": "Request calibrated leg extension. The AS5600 sensors measure hip rotation, not height in cm.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -116,7 +116,7 @@
     },
     {
       "name": "talos_toggle_leg_assist",
-      "description": "Enable or disable active dynamic balance leg assist. When active, leg servos dynamically flex to counteract tilt disturbances.",
+      "description": "Only available if the ESP32 explicitly supports leg assist. Not enabled in the V18 candidate.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -132,7 +132,7 @@
     },
     {
       "name": "talos_tune_pid",
-      "description": "Live-tune PID balance loop gains and wheel limits on the ESP32. Applied instantly over Wi-Fi/Firebase.",
+      "description": "Request controller settings with outputs off. Check the ESP32 echo for applied values.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -183,7 +183,7 @@
     },
     {
       "name": "talos_set_fall_limit",
-      "description": "Configure maximum tilt safety limit. Exceeding this pitch angle triggers auto-shutdown to protect motors.",
+      "description": "Request an allowed fall cutoff with outputs off. Check the controller echo.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -204,7 +204,7 @@
     },
     {
       "name": "talos_set_mode",
-      "description": "Switch operational mode of the robot.",
+      "description": "Request Manual or Balance only mode with outputs off.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -212,8 +212,7 @@
             "type": "string",
             "enum": [
               "manual",
-              "balance-only",
-              "camera-assist"
+              "balance-only"
             ],
             "description": "Operational mode."
           }
@@ -225,7 +224,7 @@
     },
     {
       "name": "talos_get_camera_feed",
-      "description": "Retrieve current ESP32-CAM video stream endpoint URL, relay status, and camera connection state.",
+      "description": "Report whether a camera address is configured. This does not establish a video connection.",
       "inputSchema": {
         "type": "object",
         "properties": {}

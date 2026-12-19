@@ -6,7 +6,6 @@ import {
   Plus,
   Radio,
   RefreshCcw,
-  Router,
   ScanSearch,
   Trash2,
   Wifi,
@@ -48,8 +47,9 @@ function normalizeScanResult(entry) {
   };
 }
 
-export default function WifiSetupPanel({ onWifiAction, status }) {
-  const online = Boolean(status.online);
+export default function WifiSetupPanel({ onWifiAction, status, configBlock }) {
+  const online = status.cloudSignal === "live" && status.online === true;
+  const signalText = Number.isFinite(status.wifiRssi) ? status.wifiRssi + " dBm" : "Signal not reported";
   const [showPortalGuide, setShowPortalGuide] = useState(false);
   const [busyAction, setBusyAction] = useState("");
   const [message, setMessage] = useState("");
@@ -58,13 +58,9 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
   const currentSsid = String(status.wifiSsid || "").trim();
   const setupSsid =
     String(status.wifiSetupSsid || "").trim() || "TALOS-SETUP-<MAC4>";
-  const wifiMutationAllowed =
-    online &&
-    !status.balancingEnabled &&
-    !status.standingEnabled &&
-    !status.armRequested;
+  const wifiMutationAllowed = !status.preview && online && !configBlock;
   const scanAllowed = wifiMutationAllowed;
-  const setupAllowed = !online || wifiMutationAllowed;
+  const setupAllowed = !status.preview && (!online || wifiMutationAllowed);
   const savedNetworks = useMemo(() => {
     const source =
       [status.wifiProfiles, status.savedWifiNetworks, status.wifiNetworks].find(
@@ -149,23 +145,13 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
 
   return (
     <section className="panel wifi-setup-panel" aria-labelledby="wifi-setup-heading">
-      <div className="wifi-setup-header">
-        <div className="wifi-setup-title">
-          <span className="wifi-setup-icon" aria-hidden="true">
-            <Router size={18} />
-          </span>
-          <div>
-            <p className="eyebrow" id="wifi-setup-heading">
-              <span className="eyebrow-dot" />
-              Robot networks
-            </p>
-            <p className="panel-sub">Saved locally on the ESP32</p>
-          </div>
+      <div className="op-heading">
+        <div><span className="op-kicker">Connectivity</span>
+          <h2 id="wifi-setup-heading">Robot networks</h2>
         </div>
-
         <span className={`system-state system-state--${online ? "nominal" : "offline"}`}>
           {online ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
-          {online ? "Connected" : "Offline"}
+          {online ? "Online" : "Not live"}
         </span>
       </div>
 
@@ -174,11 +160,11 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
           <Radio size={17} />
         </span>
         <div>
-          <small>Current network</small>
-          <strong>{currentSsid || (online ? "Connected network" : "No connection")}</strong>
+          <small>{online ? "Current network" : "Last reported network"}</small>
+          <strong>{currentSsid || "Not reported"}</strong>
           <span>
             {online
-              ? `${status.ipAddress || "IP pending"} · ${status.wifiRssi} dBm`
+              ? `${status.ipAddress || "IP pending"} · ${signalText}`
               : "Use setup mode to add a 2.4 GHz network."}
           </span>
         </div>
@@ -191,18 +177,18 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
             The ESP32 tries saved networks from top to bottom.
           </span>
         </div>
-        <span>{savedNetworks.length} saved</span>
+        {savedNetworks.length > 0 && <span>{savedNetworks.length} saved</span>}
       </div>
 
       <div className="saved-network-list">
         {savedNetworks.length ? (
           savedNetworks.map((network, index) => (
-            <article className={`saved-network ${network.active ? "is-active" : ""}`} key={network.ssid}>
+            <article className={`saved-network ${online && network.active ? "is-active" : ""}`} key={network.ssid}>
               <span className="saved-network__priority">{index + 1}</span>
               <div className="saved-network__copy">
                 <strong>{network.ssid}</strong>
                 <span>
-                  {network.active
+                  {online && network.active
                     ? "Connected"
                     : Number.isFinite(network.rssi)
                       ? `${network.rssi} dBm`
@@ -269,6 +255,7 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
         )}
       </div>
 
+      {online && configBlock && <p className="op-notice">{configBlock}</p>}
       <div className="wifi-action-row">
         <button
           className="wifi-add-button"
@@ -277,7 +264,7 @@ export default function WifiSetupPanel({ onWifiAction, status }) {
           disabled={!setupAllowed || busyAction === "setup-setup"}
         >
           <Plus size={16} aria-hidden="true" />
-          {busyAction === "setup-setup" ? "Requesting setup…" : "Add Wi-Fi network"}
+          {busyAction === "setup-setup" ? "Requesting setup…" : online ? "Add Wi-Fi network" : "Offline setup guide"}
         </button>
         <button
           className="wifi-scan-button"

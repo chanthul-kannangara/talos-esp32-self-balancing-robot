@@ -1,0 +1,39 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "robot": {
+      ".read": "auth != null && root.child('talosRoles').child(auth.uid).val() === 'operator'",
+      "control": {
+        ".read": "auth != null && root.child('talosRoles').child(auth.uid).val() === 'device'",
+        ".write": "auth != null && root.child('talosRoles').child(auth.uid).val() === 'operator' && newData.exists()",
+        "armed": { ".validate": "newData.val() === false" },
+        "command": { ".validate": "newData.val() === 'stop'" },
+        "speed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "mode": { ".validate": "newData.val() === 'manual' || newData.val() === 'balance-only'" },
+        "fallAngleLimitDeg": { ".validate": "newData.val() === 30 || newData.val() === 60 || newData.val() === 80" },
+        "postureCommand": { ".validate": false },
+        "actionRequest": {
+          ".validate": "newData.hasChildren(['id', 'sequence', 'action', 'bootId', 'safetyEpoch', 'deadlineMs'])",
+          "id": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 72" },
+          "sequence": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 9007199254740991" },
+          "action": { ".validate": "newData.isString() && newData.val().matches(/^(off|stop|hold-current|stand|balance|height|bench-hold|joint|capture-bent|capture-extended|forward|backward|left|right)$/)" },
+          "bootId": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295" },
+          "safetyEpoch": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295" },
+          "deadlineMs": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295" },
+          "position": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "speed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "left": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 160" },
+          "right": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 160" },
+          "$other": { ".validate": false }
+        }
+      },
+      "status": {
+        ".write": "auth != null && root.child('talosRoles').child(auth.uid).val() === 'device' && newData.exists()"
+      },
+      "camera": {
+        ".write": "auth != null && root.child('talosRoles').child(auth.uid).val() === 'operator'"
+      }
+    }
+  }
+}

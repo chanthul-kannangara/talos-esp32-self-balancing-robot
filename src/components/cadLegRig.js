@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { addPinHeads, axleOffset, bores, tireRadius } from "./cadHardware.js";
 
 function planarDistance(first, second) {
   return Math.hypot(first.x - second.x, first.y - second.y);
@@ -34,21 +35,32 @@ export function createCadLegRig(model, side, createWheel) {
   if ([upper, lower, support, supportClip, wheelClip].some((part) => !part)) throw new Error(`Missing CAD parts for ${side} leg`);
   model.updateMatrixWorld(true);
   const localPoint = (part, vertical) => model.worldToLocal(part.localToWorld(new THREE.Vector3(0, vertical, 0)));
-  const drivePivot = localPoint(upper, 0.1);
-  const supportPivot = localPoint(support, 0.077725947);
-  const driveKnee = localPoint(upper, 0);
+  const drivePivot = localPoint(upper, bores.driveHip);
+  const supportPivot = localPoint(support, bores.supportHip);
+  const driveKnee = localPoint(upper, bores.driveKnee);
   const supportKnee = localPoint(lower, 0);
+  const lowerKnee = localPoint(lower, bores.lowerKnee);
+  const followerBore = localPoint(support, bores.follower);
+  const supportClipBore = localPoint(supportClip, bores.supportClip);
+  const driveClipBore = localPoint(wheelClip, 0);
+  const heading = (start, end) => Math.atan2(end.y - start.y, end.x - start.x);
+  const driveClipAngle = heading(driveKnee, drivePivot) -
+    heading(driveClipBore, localPoint(wheelClip, bores.driveClipRetainer));
+  const supportClipAngle = heading(followerBore, supportPivot) -
+    heading(supportClipBore, localPoint(supportClip, bores.supportClipRetainer));
   const driveRadius = planarDistance(drivePivot, driveKnee);
-  const supportRadius = planarDistance(supportPivot, supportKnee);
-  const couplerRadius = planarDistance(driveKnee, supportKnee);
+  const supportRadius = planarDistance(supportPivot, followerBore);
+  const couplerRadius = planarDistance(lowerKnee, supportKnee);
   const cross = (supportPivot.x - driveKnee.x) * (supportKnee.y - driveKnee.y) -
     (supportPivot.y - driveKnee.y) * (supportKnee.x - driveKnee.x);
   const branch = cross < 0 ? -1 : 1;
   const referenceAngle = Math.atan2(driveKnee.x - drivePivot.x, drivePivot.y - driveKnee.y);
-  const lowerReferenceAngle = Math.atan2(driveKnee.y - supportKnee.y, driveKnee.x - supportKnee.x);
-  const supportReferenceAngle = Math.atan2(supportKnee.y - supportPivot.y, supportKnee.x - supportPivot.x);
+  const lowerReferenceAngle = heading(supportKnee, lowerKnee);
+  const supportReferenceAngle = heading(supportPivot, followerBore);
+  addPinHeads(upper, support, side);
   const wheel = createWheel();
-  wheel.position.copy(localPoint(lower, -0.12408));
+  wheel.name = side + "-wheel";
+  wheel.position.copy(localPoint(lower, axleOffset));
   wheel.position.z += side === "left" ? -0.025 : 0.025;
   model.add(wheel);
   const parts = [upper, lower, support, supportClip, wheelClip, wheel].map(snapshot);
@@ -82,21 +94,32 @@ export function createCadLegRig(model, side, createWheel) {
     transformPart(parts[0], drivePivot, drivePivot, driveRotation);
     transformPart(parts[1], supportKnee, solution.follower, solution.lowerAngle);
     transformPart(parts[2], supportPivot, supportPivot, supportRotation);
-    transformPart(parts[3], supportKnee, solution.follower, supportRotation);
-    transformPart(parts[4], drivePivot, drivePivot, driveRotation);
+    transformPart(parts[3], supportClipBore, solution.follower, supportRotation + supportClipAngle);
+    transformPart(parts[4], driveClipBore, solution.knee, driveRotation + driveClipAngle);
     transformPart(parts[5], supportKnee, solution.follower, solution.lowerAngle, false);
     return true;
   }
-  return {
-    names,
-    referenceAngleDeg: THREE.MathUtils.radToDeg(referenceAngle),
-    estimatedExtendedAngleDeg: THREE.MathUtils.radToDeg(extendedAngle),
-    canBend: (degrees) => Number.isFinite(degrees) && Boolean(solve(extendedAngle + THREE.MathUtils.degToRad(degrees))),
-    setBend: (degrees) => applyAngle(extendedAngle + THREE.MathUtils.degToRad(degrees)),
-    restoreReference: () => parts.forEach((part) => {
+  function restoreReference() {
+    for (const part of parts) {
       part.object.position.copy(part.position);
       part.object.quaternion.copy(part.quaternion);
-    }),
-    applyReference: () => applyAngle(referenceAngle),
+    }
+    return true;
+  }
+
+  return {
+    names, wheel,
+    referenceAngleDeg: THREE.MathUtils.radToDeg(referenceAngle),
+    estimatedExtendedAngleDeg: THREE.MathUtils.radToDeg(extendedAngle),
+    hipHeightMm: degrees => {
+      if (!Number.isFinite(degrees)) return null;
+      const pose = solve(extendedAngle + THREE.MathUtils.degToRad(degrees));
+      return pose ? 1000 * (drivePivot.y - pose.wheelHeight + tireRadius) : null;
+    },
+    canBend: (degrees) => Number.isFinite(degrees) && Boolean(solve(extendedAngle + THREE.MathUtils.degToRad(degrees))),
+    setBend: (degrees) => applyAngle(extendedAngle + THREE.MathUtils.degToRad(degrees)),
+    restoreReference,
+    applyReference: restoreReference,
+    alignReference: () => applyAngle(referenceAngle),
   };
 }

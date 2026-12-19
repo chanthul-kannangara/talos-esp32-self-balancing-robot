@@ -41,7 +41,6 @@ export default function DashboardNavigation({ activeSection, onSectionChange }) 
           </button>
         ))}
       </div>
-      <span className="workspace-navigation__note">Your robot, your workspace</span>
     </nav>
   );
 }

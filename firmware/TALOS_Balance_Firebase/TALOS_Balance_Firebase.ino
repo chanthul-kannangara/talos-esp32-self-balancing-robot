@@ -77,7 +77,7 @@ constexpr bool WIFI_FIREBASE_ENABLED = true;
 const char *WIFI_SSID = "YOUR_WIFI_SSID";
 const char *WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char *FIREBASE_DATABASE_URL =
-  "https://esp32-self-balancing-robot-default-rtdb.asia-southeast1.firebasedatabase.app";
+  "https://talos.example.invalid";
 
 constexpr uint32_t FIREBASE_CONTROL_POLL_MS = 250;
 constexpr uint32_t FIREBASE_STATUS_PUSH_MS = 500;

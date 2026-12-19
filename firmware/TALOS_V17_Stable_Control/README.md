@@ -1,11 +1,11 @@
-# TALOS V17 — supported commissioning firmware
+# TALOS V17 · Historical commissioning notes
 
-Open this folder in VS Code with the PlatformIO extension. COM8 was the development computer's port; select your own ESP32 serial port. Building alone does not require a robot connection.
+The [current dashboard](../../docs/DASHBOARD.md) limits V17 to monitoring and **All off**. These notes document the October firmware. The public copy uses a reserved database address and leaves the serial port unspecified. [V18](../TALOS_V18_Control_Candidate/README.md) is a separate build candidate.
+
+Open this folder in VS Code with the PlatformIO extension. Building alone requires no robot connection.
 
 ```powershell
 & "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run
-& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run --target upload --upload-port COM8
-& "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" device monitor --port COM8 --baud 115200
 ```
 
 Close any serial monitor before uploading. Upload does not erase NVS: saved Wi-Fi profiles, endpoint references, and supported balance/cutoff settings remain. Do not use erase-flash. Recheck the reported settings after uploading.
@@ -21,7 +21,7 @@ Close any serial monitor before uploading. Upload does not erase NVS: saved Wi-F
 
 The MPU/wheel calculation target is 500 Hz; the leg feedback target is 100 Hz. All servo PWM remains 50 Hz. Faster calculation cannot make a 50 Hz servo accept 500 independent commands per second. The AS5600 sensors measure leg joints, not wheel speed or ground displacement. Physical center-of-mass location is not measured by the MPU or by body-height endpoints.
 
-## Verified on COM8, 2026-10-11
+## Supported bench observations · 11 October 2026
 
 - PlatformIO build and flash completed successfully; flash hashes verified during upload.
 - Measured control rate approximately 500 Hz, MPU readable, all four outputs neutral at 1500 microseconds.
@@ -30,22 +30,17 @@ The MPU/wheel calculation target is 500 Hz; the leg feedback target is 100 Hz. A
 - Connected to a saved Wi-Fi profile, three saved profiles retained, Firebase HTTP 200 and live V17 status verified. The network credential is stored on the ESP32, not added to this source project or sent to Firebase.
 - Both height endpoints remain uncalibrated. No powered angle test, free-balancing test, obstacle climb, or self-righting test has passed in this session.
 
-## Required next steps
+## Unresolved commissioning work
 
-1. Keep the chassis securely supported, wheels clear, hands/wires away from linkages. Keep servo power OFF while adjusting magnets. Use correctly oriented diametric magnets centered over each AS5600; check air gap and mounting. Send `magnet-status`. Both sensors must show MD=1, weak=0, strong=0 consistently throughout their travel. Being physically close alone does not establish field quality.
-2. With all actuators OFF, place both legs at their actual fully extended endpoint. Send `capture-extended`. Do not capture a hanging or partly bent pose as fully extended. The command samples both encoders and saves the reference only on successful sampling.
-3. Enable supported leg-only hold using `bench-hold`. Wheels remain off. Request `bend 2 2 2` for 2 degrees on each side at 2 degrees/second. Start small and observe direction, error, and pulses using `pose`. Send `stop` immediately if motion is reversed or tracking worsens. A 15-second timeout and growth guard stop failed bench trajectories. Until both endpoints are calibrated, bend commands are limited to 8 degrees and bench pulses to 1500 ±120 microseconds.
-4. Stop all actuators, switch servo power OFF, position both legs fully bent without forcing a stop, then capture `capture-bent`. The 16.2 cm and 29.2 cm values are the user's mechanical body-height references. The interpolation between them is an estimate, not measured linkage forward kinematics. Calibration must agree with the observed encoder extension directions and have 5–160 degrees of travel on each side.
-5. Hand control to the website with `remote`. In Posture, enable leg-only hold, choose left/right bend angles and joint speed, then Apply. No move is sent by dragging a slider. Control and Posture retain all 13 original Assem1 CAD components and consume measured encoder bends, not target sliders. Invalid encoders hold reference/last valid legs; healthy IMU attitude continues independently. Offline data freeze the view. The linkage pivots and extended-angle registration are inferred from the export, not a validated mechanical simulation; check their alignment against the physical robot. Wheels are illustrative and never spin as if leg encoders measured wheel speed.
-6. Only after supported joint tracking is verified, test low-height balance on a clear floor with a tether/support and power cutoff. Capture `stand` at the desired supported posture; `hold` retains it. `zero` explicitly captures a still, upright balance reference with all actuators OFF. `arm-saved` requires leg hold, healthy sensors, low gyro rates, and upright attitude. From the website, use a fresh OFF then ON request. Boot never blindly arms from a retained command.
+Both hip encoders reported weak magnetic fields. Reliable magnet alignment and measured travel limits are prerequisites for further testing. The two mechanical height references are 16.2 cm and 29.2 cm. Interpolation between them is an estimate.
 
-Balance gains and motor directions still need physical tuning. Begin at a low stance. Do not assume higher body height always requires higher wheel speed; this firmware interpolates empirical gain/authority limits only when calibrated. Normal leg support tapers to neutral at target and includes velocity damping, so it does not continuously force full extension. Height trajectories pause when tracking or tilt conditions are poor.
+The original V17 interface included remote motion commands. The current dashboard blocks those commands for V17. Its [CAD view](../../public/models/README.md) uses measured bends with a valid reference, and the leg encoders cannot establish wheel speed. The physical robot still needs a supported assessment of joint tracking, sensor alignment and motor direction.
 
-Compact cloud pose updates are requested at a nominal 200 ms interval even while disarmed. Actual remote update cadence depends on Wi-Fi and HTTP latency; it is not 500 Hz. The onboard balance controller remains independent of website rendering.
+V17 requested compact cloud pose updates at a nominal 200 ms interval. The actual cadence depends on the connection and database response.
 
 ## Fast USB 3D feedback
 
-The website's Control and Posture views offer **Connect USB** in desktop Chrome/Edge. Close serial monitors/bridges, keep the body supported with servo power OFF, and select the ESP32 on COM8. Opening a serial port may reset the ESP32. The browser requests a view-only 25 Hz stream at 115200 baud; it performs encoder-angle conversion, CAD linkage calculations and rendering locally at up to 60 fps. Drive commands still use the existing cloud controls.
+The dashboard provides a view-only USB pose feed. Opening a serial port may reset the ESP32. The October capture used a nominal 25 Hz stream at 115200 baud. The browser computes encoder angles and renders the CAD model locally. Frame rate and device sampling rate are separate measurements.
 
 `pose-stream on` starts or renews a three-second stream lease. Repeat once per second to keep it active. `pose-stream off` stops the stream. These commands do not arm motors, change ownership or alter calibration. Frames contain `talosPose:1`, boot ID, sequence, device timestamp, pitch/roll/rates, raw 12-bit encoder readings, magnetic status and ages, extended references/signs, four pulse outputs, health/mode flags, measured control frequency and PID output. The sender skips output when the TX buffer is busy instead of waiting for telemetry space.
 

@@ -1,7 +1,10 @@
 import { createInterface } from "node:readline";
 
-const statusUrl =
-  "https://esp32-self-balancing-robot-default-rtdb.asia-southeast1.firebasedatabase.app/robot/status.json";
+const databaseURL = process.env.TALOS_BRIDGE_DATABASE_URL;
+if (!databaseURL || !/^https:\/\/[a-z0-9.-]+\/?$/i.test(databaseURL)) {
+  throw new Error("Set TALOS_BRIDGE_DATABASE_URL to a dedicated legacy test database.");
+}
+const statusUrl = new URL("/robot/status.json", databaseURL);
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
 for await (const line of lines) {

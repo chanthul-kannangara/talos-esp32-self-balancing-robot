@@ -1,34 +1,65 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { createDisplayWheel, disposeModel } from "./RobotModel";
+import { createDisplayWheel } from "./cadHardware";
 import { createCadLegRig } from "./cadLegRig";
+import { disposeModel, fitAssembly, lightAssembly, loadCadAssembly } from "./cadStudio";
 
-export default function RobotPoseModel({ status, compact = false }) {
+const views = { iso: [-1, 0.35, 1.18], front: [-1, 0, 0], side: [0, 0, 1] };
+
+function hasImu(status) {
+  return status.online && status.imuSampleHealthy === true &&
+    Number.isFinite(status.tilt) && Number.isFinite(status.roll);
+}
+
+export default function RobotPoseModel({ status, compact = false, view = "iso", subscribe, onGeometry }) {
+  const viewRef = useRef(view);
+  const resizeRef = useRef(null);
   const canvasRef = useRef(null);
   const drawRef = useRef(null);
   const lastPoseRef = useRef({ left: null, right: null, pitch: 0, roll: 0 });
   const [renderState, setRenderState] = useState("loading");
   const [geometryWarning, setGeometryWarning] = useState(false);
-  const imuHealthy = typeof status.imuSampleHealthy === "boolean" ? status.imuSampleHealthy : Number(status.imuErrors || 0) === 0;
-  const imuValid = Boolean(status.online && imuHealthy &&
-    Number.isFinite(Number(status.tilt)) && Number.isFinite(Number(status.roll)));
-  const poseValid = Boolean(status.online && status.visualLegPoseAvailable &&
-    Number.isFinite(Number(status.leftBendDeg)) && Number.isFinite(Number(status.rightBendDeg)));
+  const imuValid = hasImu(status);
+  const poseValid = Boolean(status.online && status.visualLegPoseAvailable);
+  const modelOnly = ["simulation", "kinematics"].includes(status.poseTransport);
   const diagnostic = poseValid && status.visualLegPoseDiagnostic;
-  const source = diagnostic ? "diagnostic-encoder-preview" : poseValid ? "measured" : imuValid ? "live-imu-reference-legs" : "reference-or-held";
+  const partial = poseValid && (!status.leftVisualAvailable || !status.rightVisualAvailable);
+  const demo = status.poseTransport === "demo";
+  const caution = geometryWarning || partial || status.state === "sensor-fault" || status.usbImuFault;
+  const source = modelOnly || demo ? status.poseTransport : diagnostic ? "diagnostic-encoder-preview" : partial ? "one-hip" :
+    poseValid ? "measured" : imuValid ? "live-imu-reference-legs" : "reference-or-held";
 
+  const update = useCallback(next => {
+    const desired = lastPoseRef.current;
+    const rebooted = next.poseBootId !== undefined && desired.boot !== next.poseBootId;
+    if (rebooted) {
+      Object.assign(desired, { boot: next.poseBootId, left: null, right: null, pitch: 0, roll: 0, received: -1 });
+    }
+    if (!next.online) {
+      if (rebooted) drawRef.current?.();
+      return;
+    }
+    const { pitch, roll, left, right } = desired;
+    if (next.poseTransport === "usb" && next.poseReceivedAtMs < desired.received) return;
+    if (next.poseTransport === "usb") desired.received = next.poseReceivedAtMs;
+    if (hasImu(next)) {
+      desired.pitch = next.tilt;
+      desired.roll = next.roll;
+    }
+    for (const side of ["left", "right"]) {
+      if (next[side + "VisualAvailable"] && Number.isFinite(next[side + "BendDeg"]))
+        desired[side] = next[side + "BendDeg"];
+    }
+    if (rebooted || pitch !== desired.pitch || roll !== desired.roll || left !== desired.left || right !== desired.right)
+      drawRef.current?.();
+  }, []);
+  useEffect(() => subscribe?.(update), [subscribe, update]);
+  useEffect(() => { update(status); }, [update, status]);
   useEffect(() => {
-    if (imuValid) {
-      lastPoseRef.current.pitch = Number(status.tilt);
-      lastPoseRef.current.roll = Number(status.roll);
-    }
-    if (poseValid) {
-      lastPoseRef.current.left = Number(status.leftBendDeg);
-      lastPoseRef.current.right = Number(status.rightBendDeg);
-    }
-    drawRef.current?.();
-  }, [imuValid, poseValid, status.leftBendDeg, status.rightBendDeg, status.tilt, status.roll]);
+    if (viewRef.current === view) return;
+    viewRef.current = view;
+    resizeRef.current?.(true);
+  }, [view]);
 
   useEffect(() => {
     const container = canvasRef.current;
@@ -46,34 +77,39 @@ export default function RobotPoseModel({ status, compact = false }) {
     renderer.domElement.setAttribute("aria-hidden", "true");
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xf3fff7, 0x6c786e, 3.5));
-    const light = new THREE.DirectionalLight(0xffffff, 5);
-    light.position.set(-3, 4, 4);
-    scene.add(light);
-    const edge = new THREE.DirectionalLight(0xcaf5d2, 3);
-    edge.position.set(3, 2, -4);
-    scene.add(edge);
+    lightAssembly(scene);
     const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 5);
     const robot = new THREE.Group();
     scene.add(robot);
     const display = { left: null, right: null, pitch: 0, roll: 0 };
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const abort = new AbortController();
     const target = new THREE.Vector3(0, -0.075, 0);
     let modelSize = new THREE.Vector3(0.2, 0.36, 0.32);
+    const direction = new THREE.Vector3(...views[viewRef.current]).normalize();
+    const startDirection = direction.clone();
+    const goalDirection = direction.clone();
+    let transitionStart = null;
+    let minimumDistance = 0;
+    let frameCamera;
     let rigs;
     let disposed = false;
     let inView = true;
     let previousFrame = 0;
     let warned = false;
+    let animation = 0;
 
     const render = (timestamp = performance.now()) => {
+      animation = 0;
       if (disposed || !inView || document.hidden) return;
       const elapsed = previousFrame ? Math.min((timestamp - previousFrame) / 1000, 0.1) : 1 / 60;
-      if (previousFrame && elapsed < 1 / 60 - 0.001) return;
       previousFrame = timestamp;
-      const blend = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / 0.025);
+      const blend = reducedMotion.matches ? 1 : 1 - Math.exp(-elapsed / 0.018);
       const desired = lastPoseRef.current;
+      if (rigs && display.boot !== desired.boot) {
+        rigs.left.alignReference();
+        rigs.right.alignReference();
+        Object.assign(display, { boot: desired.boot, left: null, right: null, pitch: 0, roll: 0 });
+      }
       let remaining = 0;
       let outsideRig = false;
       for (const key of ["pitch", "roll"]) {
@@ -107,17 +143,28 @@ export default function RobotPoseModel({ status, compact = false }) {
       container.dataset.pitch = display.pitch.toFixed(2);
       container.dataset.cadPitch = (-display.pitch).toFixed(2);
       container.dataset.roll = display.roll.toFixed(2);
-      renderer.render(scene, camera);
-      if (remaining < 0.01) renderer.setAnimationLoop(null);
+      if (transitionStart !== null) {
+        const progress = reducedMotion.matches ? 1 : THREE.MathUtils.clamp((timestamp - transitionStart) / 330, 0, 1);
+        direction.lerpVectors(startDirection, goalDirection, THREE.MathUtils.smoothstep(progress, 0, 1)).normalize();
+        if (progress >= 1) transitionStart = null;
+      }
+      if (frameCamera) {
+        frameCamera(direction, minimumDistance);
+        container.dataset.cameraView = transitionStart === null ? viewRef.current : "moving";
+        renderer.render(scene, camera);
+      }
+      if (remaining >= 0.01 || transitionStart !== null) animation = requestAnimationFrame(render);
     };
     const invalidate = () => {
-      if (disposed) return;
-      previousFrame = 0;
-      renderer.setAnimationLoop(inView && !document.hidden && !reducedMotion.matches ? render : null);
-      render();
+      if (!disposed && inView && !document.hidden && !animation) animation = requestAnimationFrame(render);
     };
     drawRef.current = invalidate;
-    const resize = () => {
+    const resize = (switchView = false) => {
+      if (switchView === true) {
+        startDirection.copy(direction);
+        goalDirection.set(...views[viewRef.current]).normalize();
+        transitionStart = performance.now();
+      }
       const width = container.clientWidth;
       const height = container.clientHeight;
       if (!width || !height || disposed) return;
@@ -125,26 +172,26 @@ export default function RobotPoseModel({ status, compact = false }) {
       camera.aspect = width / height;
       const vertical = THREE.MathUtils.degToRad(camera.fov);
       const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
-      const distance = Math.max(modelSize.y / (2 * Math.tan(vertical / 2)),
-        Math.hypot(modelSize.x, modelSize.z) / (2 * Math.tan(horizontal / 2))) * 1.3;
-      camera.position.copy(new THREE.Vector3(-1, 0.32, 1.2).normalize().multiplyScalar(distance).add(target));
-      camera.lookAt(target);
+      minimumDistance = Math.max(modelSize.y / (2 * Math.tan(vertical / 2)),
+        Math.hypot(modelSize.x, modelSize.z) / (2 * Math.tan(horizontal / 2))) * 1.15;
       camera.updateProjectionMatrix();
       invalidate();
     };
-    const observer = new ResizeObserver(resize);
+    resizeRef.current = resize;
+    const observer = new ResizeObserver(() => resize());
     observer.observe(container);
     const visibility = new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting;
-      if (!inView) renderer.setAnimationLoop(null);
-      else invalidate();
+      if (inView) invalidate();
     });
     visibility.observe(container);
     document.addEventListener("visibilitychange", invalidate);
     reducedMotion.addEventListener("change", invalidate);
     const onContextLost = (event) => {
       event.preventDefault();
-      renderer.setAnimationLoop(null);
+      cancelAnimationFrame(animation);
+      animation = 0;
+      inView = false;
       setRenderState("fallback");
     };
     renderer.domElement.addEventListener("webglcontextlost", onContextLost);
@@ -153,37 +200,29 @@ export default function RobotPoseModel({ status, compact = false }) {
     async function loadCad() {
       let loaded;
       try {
-        const response = await fetch("/models/talos-assembly.glb", { signal: abort.signal });
-        if (!response.ok) throw new Error("CAD model unavailable");
-        loaded = (await new GLTFLoader().parseAsync(await response.arrayBuffer(), "/models/")).scene;
+        const { model, partCount } = await loadCadAssembly();
+        loaded = model;
         if (disposed) { disposeModel(loaded); return; }
-        const structuralParts = [];
-        loaded.traverse((part) => { if (part.isMesh) structuralParts.push(part); });
-        if (structuralParts.length !== 13) throw new Error("Unexpected CAD assembly");
-        const materials = new Set();
-        for (const part of structuralParts) {
-          (Array.isArray(part.material) ? part.material : [part.material]).forEach((material) => materials.add(material));
-          part.material = new THREE.MeshStandardMaterial({ color: /Head|Face/.test(part.name) ? 0x252d28 : 0x48564c,
-            roughness: 0.55, metalness: 0.18 });
-        }
-        materials.forEach((material) => material.dispose());
         rigs = { left: createCadLegRig(loaded, "left", createDisplayWheel),
           right: createCadLegRig(loaded, "right", createDisplayWheel) };
         const bounds = new THREE.Box3().setFromObject(loaded);
-        for (const bend of [0, 60]) {
+        for (const bend of [0, 30, 55]) {
           rigs.left.setBend(bend);
           rigs.right.setBend(bend);
           bounds.union(new THREE.Box3().setFromObject(loaded));
         }
-        rigs.left.restoreReference();
-        rigs.right.restoreReference();
+        rigs.left.alignReference();
+        rigs.right.alignReference();
+        onGeometry?.({ left: rigs.left.hipHeightMm, right: rigs.right.hipHeightMm,
+          leftZeroDeg: rigs.left.estimatedExtendedAngleDeg, rightZeroDeg: rigs.right.estimatedExtendedAngleDeg });
         const body = loaded.getObjectByName("Head-1");
         const pivot = new THREE.Box3().setFromObject(body).getCenter(new THREE.Vector3());
         target.copy(bounds.getCenter(new THREE.Vector3()).sub(pivot));
         modelSize = bounds.getSize(new THREE.Vector3());
         loaded.position.sub(pivot);
         robot.add(loaded);
-        container.dataset.cadParts = String(structuralParts.length);
+        frameCamera = fitAssembly(robot, camera, target);
+        container.dataset.cadParts = String(partCount);
         setRenderState("ready");
         resize();
       } catch (error) {
@@ -194,26 +233,30 @@ export default function RobotPoseModel({ status, compact = false }) {
     loadCad();
     return () => {
       disposed = true;
-      abort.abort();
       drawRef.current = null;
       observer.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", invalidate);
       reducedMotion.removeEventListener("change", invalidate);
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
-      renderer.setAnimationLoop(null);
+      resizeRef.current = null;
+      cancelAnimationFrame(animation);
       disposeModel(scene);
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [onGeometry]);
 
-  const badge = geometryWarning ? "CAD registration needs checking" : diagnostic ? "Untrusted encoder preview · not calibrated" : poseValid ? imuValid ? "Live IMU + encoder pose" : "Live encoders · IMU held" :
-    imuValid ? "Live IMU · reference / held legs" : "CAD reference / held pose";
+  const badge = geometryWarning ? "Outside linkage range · held" :
+    demo ? (!status.online ? "Demo · reference pose" : partial ? "Demo · one hip held" : "Simulated pose") : modelOnly ?
+    (status.poseTransport === "simulation" ? "MuJoCo replay" : "Geometry preview") : diagnostic ? "Preview · not calibrated" :
+    partial ? (status.leftVisualAvailable ? "Right hip held" : "Left hip held") :
+    poseValid ? imuValid ? "IMU + both hips" : "Hip angles · IMU held" :
+    imuValid ? "IMU · hips held" : "Reference / held pose";
   return <div className={`pose-model${compact ? " pose-model--compact" : ""}`} data-render-state={renderState}
-    data-pose-source={source} role="img" aria-label={`${badge}. Actual 13-part CAD assembly with illustrative tires.`}>
+    data-pose-source={source} role="img" aria-label={`${badge}. 13-part CAD assembly with modeled 85 mm tires.`}>
     <div className="pose-model__canvas" ref={canvasRef} />
-    <span className={`pose-model__badge ${diagnostic ? "is-diagnostic" : imuValid && !geometryWarning ? "is-live" : ""}`}>{badge}</span>
+    <span className={`pose-model__badge ${caution ? "is-warning" : diagnostic || modelOnly || demo ? "is-diagnostic" : imuValid && poseValid ? "is-live" : ""}`}>{badge}</span>
     {renderState === "loading" ? <p className="pose-model__fallback">Loading your CAD assembly…</p> : null}
     {renderState === "fallback" ? <p className="pose-model__fallback">CAD view unavailable. Use the measured readouts; no substitute model is shown.</p> : null}
   </div>;

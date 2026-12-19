@@ -59,7 +59,7 @@ function validateTuning(draft) {
   const next = {};
   for (const field of TUNING_FIELDS) {
     const value = Number(draft[field.key]);
-    if (!Number.isFinite(value) || value < field.min || value > field.max) {
+    if (String(draft[field.key]).trim() === "" || !Number.isFinite(value) || value < field.min || value > field.max) {
       throw new RangeError(
         `${field.label} must be between ${field.min} and ${field.max}${field.unit ? ` ${field.unit}` : ""}.`,
       );
@@ -78,6 +78,7 @@ export default function SafetyControlPanel({
   balanceTuning,
   fallAngleLimitDeg,
   isBalancing,
+  configBlock,
   onApplyBalanceTuning,
   onFallAngleLimitChange,
   status,
@@ -92,16 +93,17 @@ export default function SafetyControlPanel({
     if (!tuningDirty) setTuningDraft(balanceTuning);
   }, [balanceTuning, tuningDirty]);
 
-  const appliedLimit = Number(status.fallAngleLimitDeg || fallAngleLimitDeg);
+  const appliedLimit = status.cutoffReported ? Number(status.fallAngleLimitDeg) : null;
   const controlsLocked = Boolean(
+    configBlock ||
     isBalancing ||
-      status.standingEnabled ||
-      status.armRequested,
+    status.standingEnabled ||
+    status.armRequested,
   );
   const tuningSummary = useMemo(() => {
     if (!status.settingsReported) return "Awaiting ESP32 settings echo";
     const applied = status.tuning || {};
-    return `Applied Kp ${Number(applied.kp || 0).toFixed(0)} · Kd ${Number(
+    return `Reported Kp ${Number(applied.kp || 0).toFixed(0)} · Kd ${Number(
       applied.kd || 0,
     ).toFixed(1)} · ${Number(applied.maxWheelOutputUs || 0).toFixed(0)} µs`;
   }, [status.settingsReported, status.tuning]);
@@ -154,13 +156,14 @@ export default function SafetyControlPanel({
       <div className="panel-heading">
         <div>
           <span className="section-kicker">Safety & response</span>
-          <h2 id="safety-control-heading">Balance configuration</h2>
+          <h2 id="safety-control-heading">Balance settings</h2>
         </div>
         <span className={`config-lock-state ${controlsLocked ? "is-locked" : ""}`}>
-          {controlsLocked ? "Locked while active" : "Ready to configure"}
+          {controlsLocked ? "Settings locked" : "Outputs neutral"}
         </span>
       </div>
 
+      {configBlock && <p className="op-notice">{configBlock}</p>}
       <div className="safety-config-grid safety-config-grid--single">
         <section className="config-section" aria-labelledby="cutoff-heading">
           <div className="config-section__heading">
@@ -176,12 +179,12 @@ export default function SafetyControlPanel({
           <div className="cutoff-options" role="group" aria-label="Fall-angle cutoff">
             {CUTOFF_OPTIONS.map((limit) => (
               <button
-                className={Number(fallAngleLimitDeg) === limit ? "is-selected" : ""}
+                className={appliedLimit === limit ? "is-selected" : ""}
                 type="button"
                 key={limit}
                 onClick={() => selectCutoff(limit)}
                 disabled={controlsLocked || Boolean(busyAction)}
-                aria-pressed={Number(fallAngleLimitDeg) === limit}
+                aria-pressed={appliedLimit === limit}
               >
                 {limit}°
               </button>
@@ -189,8 +192,10 @@ export default function SafetyControlPanel({
           </div>
 
           <p className="applied-value">
-            <CheckCircle2 size={14} aria-hidden="true" />
-            ESP32 reported: <strong>{Number.isFinite(appliedLimit) ? appliedLimit : "--"}°</strong>
+            {appliedLimit !== null ? <>
+              <CheckCircle2 size={14} aria-hidden="true" />
+              {status.cloudSignal === "live" ? "ESP32 reported" : "Last reported"}: <strong>{appliedLimit}°</strong>
+            </> : "No confirmed cutoff from the ESP32."}
           </p>
 
           {Number(fallAngleLimitDeg) === 80 ? (
@@ -215,8 +220,8 @@ export default function SafetyControlPanel({
 
         <form className="tuning-form" onSubmit={submitTuning} noValidate>
           <p className="tuning-note">
-            Changes are range-checked and should only be applied while TALOS is supported and
-            balance is off.
+            {status.settingsReported ? "Edit only with TALOS supported and outputs off." :
+              "Draft values only. Wait for a complete ESP32 settings report before applying changes."}
           </p>
           <div className="tuning-field-grid">
             {TUNING_FIELDS.map((field) => (
@@ -236,7 +241,7 @@ export default function SafetyControlPanel({
                         [field.key]: event.target.value,
                       }));
                     }}
-                    disabled={controlsLocked}
+                    disabled={controlsLocked || !status.settingsReported}
                   />
                   {field.unit ? <small>{field.unit}</small> : null}
                 </span>
@@ -246,7 +251,7 @@ export default function SafetyControlPanel({
           <button
             className="primary-apply-button"
             type="submit"
-            disabled={controlsLocked || Boolean(busyAction) || !tuningDirty}
+            disabled={controlsLocked || !status.settingsReported || Boolean(busyAction) || !tuningDirty}
           >
             {busyAction === "tuning" ? "Applying…" : "Validate and apply tuning"}
           </button>

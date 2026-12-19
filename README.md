@@ -1,110 +1,77 @@
 # TALOS
 
-**An articulated two-wheel robot: ESP32 control, a CAD-based React dashboard, and offline MuJoCo experiments.**
+[![TALOS · Articulated two-wheel robot · ESP32, React and MuJoCo](docs/images/talos.png)](https://chanthul.web.app/projects/talos)
 
-Built by **Chanthul Kannangara** · [Project portfolio](https://chanthul.web.app/projects/talos) · [TALOS dashboard](https://talosone.web.app)
+TALOS is a two-wheeled research prototype with articulated legs. I built it to study how leg position affects balance. An ESP32 reads body motion and hip angles, a React dashboard shows the robot's posture, and a MuJoCo model lets me compare controllers under repeatable conditions.
 
-TALOS combines two continuous-rotation wheel servos, two encoder-controlled leg drives, an MPU6050 and an ESP32. This repository contains the current V17 commissioning firmware, the dashboard's original 13-component CAD assembly, direct USB pose telemetry, and the October 2026 engineering and reinforcement-learning studies.
+**[Prototype photos](https://chanthul.web.app/projects/talos) · [Reproduce the results](docs/VERIFICATION.md) · [Dashboard](docs/DASHBOARD.md) · [Chanthul Kannangara](https://github.com/chanthul-kannangara)**
 
-**Status: commissioning and model identification are ongoing. Physical free balancing, calibrated height transitions, obstacle climbing and self-righting have not been validated.** The offline PPO candidate survived 22/24 ten-second simulation cases but passed **0/24** complete balance/posture accuracy tests. Its weights are retained for reproducibility and are not approved for the robot.
+**Prototype status** — V17 is the last firmware tested on the supported robot. V18 has passed compile and host checks. Encoder alignment and calibration remain open, and the physical robot has yet to demonstrate unsupported balance.
 
-![Photo-informed TALOS model with articulated legs and wheel-servo housings](outputs/talos-pivot-model-2026-10-12/figures/hardware_overview.png)
+## December 2026 · Why staying upright was only part of the test
 
-*CAD-derived simulation view. Fasteners and servo housings are schematic visuals; this is an uncalibrated rigid-body model.*
+I ran **192 MuJoCo trials** across eight combinations of controller settings and starting conditions. Each combination faced the same 24 scenarios. The table compares the baseline and tuned settings. A full pass required ten seconds upright, controlled speed, accurate pitch and hip position, and limited joint overtravel.
 
-## October 2026 update
+| Controller and starting conditions | Released | Upright for 10 s | Full passes |
+| --- | ---: | ---: | ---: |
+| Baseline, temporary fixture and centred pitch | 22 | 19 | **18 / 24** |
+| Tuned, temporary fixture and centred pitch | 22 | 19 | **17 / 24** |
+| Baseline, no starting aids | 24 | 0 | 0 / 24 |
+| Tuned, no starting aids | 24 | 0 | 0 / 24 |
 
-- **V17 firmware:** local MPU/wheel calculations target 500 Hz, leg feedback 100 Hz and servo PWM 50 Hz. Sensor health, stale-data checks, bounded leg tracking, explicit arming and a separate network task are implemented.
-- **CAD dashboard:** Control, Posture, Camera and Settings workspaces, independent leg articulation, live IMU attitude, lazy-loaded WebGL, reduced-motion support and a fallback for unavailable 3D rendering. The original 13 structural meshes remain intact.
-- **Direct USB feedback:** desktop Chrome/Edge Web Serial uses a leased 25 Hz, view-only pose stream. Rendering and linkage calculations run in the browser. Slider targets represent requested motion; the drawing uses encoder measurements. Actuator commands still use the existing control channel.
-- **Mechanical assessment:** native-CAD measurements, linkage/load/power calculations, preliminary solid FEA, M4/M3 pivot annotations and executable MuJoCo models at three provisional initial hip heights.
-- **Offline learning:** 393,216 PPO transitions across four stages/branches, saved policies and normalization, held-out traces, diagnostic plots and labelled simulation replays. Failed posture control remains visible in the results.
+One case explains the difference. At a **180 mm height target**, both controllers kept the model upright for ten seconds. Over the last five seconds, the baseline recorded a root mean square (RMS) base speed of **0.097 m/s**. The tuned version reached **0.111 m/s**, exceeding the 0.100 m/s limit. A single trial separated the two settings, so I would need more evidence to recommend either one.
+
+The simulated fixture disengages before timing begins. Two high-lag cases in each supported batch timed out during preparation and count as failures. See [all eight configurations](outputs/talos-2026-12-13/experiment/summary.csv), [individual trials](outputs/talos-2026-12-13/experiment/episodes.csv) and [pass criteria](docs/VERIFICATION.md#what-counts-as-a-pass).
+
+[![Offline review showing simulation replays and trial outcomes](docs/images/Offline-review.png)](docs/DASHBOARD.md)
+
+## Inspect the project offline
+
+Run these commands at the repository root with Python 3.10 or later. The checks read the saved measurements using the standard library. They require no hardware, network, model loading or Python packages.
+
+```sh
+python tools/verify_studies.py
+python tools/test_studies.py
+```
+
+The dashboard and replay viewer build locally with Node.js and pnpm. I tested Node.js 24 and pnpm 11. Both HTML files work offline after the build.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify
+pnpm demo
+pnpm review
+```
+
+Open **TALOS-Dashboard.html** to explore synthetic controls or **TALOS-Review.html** to inspect recorded simulation traces. Both files embed the CAD model. Neither connects to a robot or cloud database.
+
+The [desktop dashboard](docs/images/Dashboard-ready.png) and [mobile controls](docs/images/Dashboard-phone-active.png) show synthetic data. The [verification guide](docs/VERIFICATION.md) also covers the production build, emulator tests and a fresh MuJoCo run.
+
+## From mechanism to measurement
+
+- **Mechanics.** Two articulated legs change the position of the body relative to the wheel axles. The dashboard draws the [13-component SOLIDWORKS export](public/models/README.md) with separate wheels and fastener overlays. Its inferred pivots still require physical calibration.
+- **Sensing.** An MPU6050 supplies inertial measurements. Two AS5600 encoders report hip angles. Those sensors cannot measure wheel speed, so the simulator's base speed needs an independent physical reference.
+- **Firmware.** The dashboard limits [V17](firmware/TALOS_V17_Stable_Control/README.md) to monitoring and **All off**. [V18](firmware/TALOS_V18_Control_Candidate/README.md) adds command ordering, acknowledgements, freshness checks and separate sensor fault reporting.
+- **Bench record.** On 28 November, the supported prototype reported 498.7 to 500.0 IMU samples per second. Both hip sensors indicated weak magnetic fields. The endpoints remained uncalibrated. A separate October USB capture averaged 25.02 packets per second while disarmed.
 
 ## Repository map
 
-| Path | Contents |
+| Area | What to inspect |
 | --- | --- |
-| [`firmware/TALOS_V17_Stable_Control`](firmware/TALOS_V17_Stable_Control) | Current PlatformIO firmware and commissioning procedure |
-| [`src`](src) | React dashboard, Firebase integration, USB telemetry and CAD pose views |
-| [`public/models`](public/models) | Original assembly GLB and display-rig limitations |
-| [`tools/cae`](tools/cae) | Offline calculations, FEA, MuJoCo, Gymnasium and PPO scripts |
-| [`outputs/talos-cae-2026-10-11`](outputs/talos-cae-2026-10-11) | Dated assessment inputs, numerical results, STEP geometry and plots |
-| [`outputs/talos-pivot-model-2026-10-12`](outputs/talos-pivot-model-2026-10-12) | Photo-informed pivot/servo model and geometric checks |
-| [`outputs/talos-training-2026-10-12`](outputs/talos-training-2026-10-12) | Training study, final evaluations, weights and replay evidence |
-| [`docs/PUBLICATION.md`](docs/PUBLICATION.md) | Included artifacts, omitted private files and reproduction limits |
+| [Dashboard source](src) | React, CAD rendering, synthetic exercises and state monitoring |
+| [Command checks](src/services/controlProtocol.mjs) | Identity, timing, ordering and request validation |
+| [Offline simulation](tools/cae) | Model generation, calibration assumptions and controller evaluation |
+| [Mechanical study](outputs/talos-cae-2026-10-11) | STEP geometry, assumptions, calculations and preliminary FEA |
+| [Pivot model](outputs/talos-pivot-model-2026-10-12) | Linkage closure, physical assumptions and MuJoCo XML |
+| [October training](outputs/talos-training-2026-10-12/README.md) | PPO experiments, plots and held-out evaluations |
+| [November comparison](outputs/talos-training-2026-11-28/training/feedback-cem/comparison.csv) | Four controllers and 96 matched cases |
+| [December study](outputs/talos-2026-12-13/experiment) | All 192 trials, parameters and summary statistics |
+| [Verification guide](docs/VERIFICATION.md) | Reproduction steps, limitations and test coverage |
 
-`firmware/TALOS_Balance_Firebase` is an older positional-leg prototype with a different GPIO assignment. It is retained as history and must not be treated as the V17 wiring guide. The camera sketch is a separate optional device. Its local network configuration is excluded from Git.
+The October PPO policy survived 22 of 24 trials and met the combined accuracy targets zero times. The December study uses different starting conditions and scoring. The earlier policies remain archived for research.
 
-## Dashboard setup
+## Limitations and license
 
-Use Node.js and pnpm. From this repository root:
+Mass distribution, motor response, contact behaviour and joint play still require measurements. The screening FEA uses assumed material properties. No control gains from the study have been approved for the prototype.
 
-```powershell
-pnpm install --frozen-lockfile
-Copy-Item .env.example .env.local
-# Fill in your own Firebase web-app configuration in .env.local.
-pnpm dev
-```
-
-Enable Firebase Authentication and configure the Realtime Database for your own account and device. Read [`database.rules.json`](database.rules.json), [`src/services/firebaseClient.js`](src/services/firebaseClient.js) and the firmware's network configuration before deployment. The supplied `.firebaserc` names the original development project; replace it with your own project/hosting target. A Firebase web configuration alone does not grant control access.
-
-```powershell
-pnpm build
-node tools/validate-cad-rig.mjs
-```
-
-The development-only `/?preview-dashboard` route shows the workspace without a UI login. Database access rules still apply. `tools/pose-preview.html` supplies synthetic pose data for display checks and sends no robot commands. Web Serial requires a supported desktop browser and HTTPS or localhost; close other serial users first. Opening the ESP32 serial port may reset the device.
-
-## Firmware and wiring
-
-Use [`firmware/TALOS_V17_Stable_Control/README.md`](firmware/TALOS_V17_Stable_Control/README.md) for the current procedure. A compile-only check, from that folder:
-
-```powershell
-pio run
-```
-
-| Signal | ESP32 GPIO |
-| --- | --- |
-| MPU6050 + left AS5600 SDA / SCL | 21 / 22 |
-| Right AS5600 SDA / SCL | 16 / 17 |
-| Left / right leg servo | 26 / 25 |
-| Left / right wheel servo | 27 / 33 |
-
-AS5600s measure **leg position**. They provide no wheel-speed or odometry feedback. Servo power uses the regulated external supply and a common ground; the ESP32 does not supply motor current.
-
-The 11 October commissioning record measured approximately 500 Hz calculation rate. A neutral, disarmed capture contained 200 USB packets at 25.02 Hz, no sequence gaps and a 40.01 ms median device interval. These are device/serial observations, not a measured end-to-end browser delay or mechanical accuracy claim. Both AS5600s still reported weak magnetic fields and both height endpoints were uncalibrated. The interlocks remain enabled.
-
-## Offline simulation and training
-
-Create a dedicated Python environment. Saved XML models and meshes load without SolidWorks; optional native CAD re-extraction requires the original SolidWorks files and installation.
-
-```powershell
-py -m venv .venv-mujoco
-.\.venv-mujoco\Scripts\python.exe -m pip install -r tools\cae\requirements.txt
-.\.venv-mujoco\Scripts\python.exe tools\cae\talos_env.py --output outputs\talos-pivot-model-2026-10-12
-```
-
-The command above runs the Gymnasium and diagnostic checks on an **uncontrolled/untuned** model; falling is an expected recorded failure. Rendering requires an OpenGL-capable driver. PPO evaluation also needs the optional training dependencies described in [`tools/cae/README.md`](tools/cae/README.md).
-
-| Final evaluation | Survived 10 seconds | Full accuracy passes |
-| --- | ---: | ---: |
-| Diagnostic PD baseline | 0/24 | 0/24 |
-| PPO fixed, continued | 19/24 | 0/24 |
-| PPO posture + height | 0/24 | 0/24 |
-| PPO posture v2 | 22/24 | 0/24 |
-
-The full criterion includes posture tracking and speed accuracy. Surviving against soft joint limits is insufficient. One training seed and assumed mass, CoM, actuator lag and contact properties limit these results. The diagnostic PD baseline is not a faithful port of V17, so this comparison does not establish superiority over the physical controller. See the [study methodology and traces](outputs/talos-training-2026-10-12/README.md).
-
-![PPO learning diagnostics from the bounded offline study](outputs/talos-training-2026-10-12/figures/learning_curve.png)
-
-*Training returns use phase-specific rewards; compare the held-out criteria above rather than interpreting this curve as hardware performance.*
-
-## Engineering evidence and remaining work
-
-The structural CAD has 13 components; native assembly closure and the browser's display rig require separate interpretation. MuJoCo uses repaired planar linkage closure, approximate mass/inertia and simplified contacts. Its annotated pins, retaining clips and servo housings are zero-mass, non-colliding visuals. PLA/bolt friction, backlash, preload, wear, rail droop and thermal limits remain unidentified. The preliminary FEA is a screening calculation with assumed material properties.
-
-Next commissioning work is to correct encoder magnetic health, verify supported leg tracking and endpoint references, measure assembled mass/CoM and actuator response, then test low-stance balancing with support and immediate power cutoff. No simulator policy, gain or provisional travel limit has been transferred to the ESP32 by this publication.
-
-## License
-
-Project source is provided under the [MIT license](LICENSE). Third-party libraries retain their own licenses. References and supplier specifications are identified in the assessment and study documentation.
+Source code is covered by the [MIT license](LICENSE). Third-party components retain their own licenses, including [DM Sans](public/fonts/dm-sans-OFL.txt). The [October publication notes](docs/PUBLICATION.md) explain the scope of the historical archive.

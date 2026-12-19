@@ -1,69 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { createDisplayWheel } from "./cadHardware";
+import { createCadLegRig } from "./cadLegRig";
+import { disposeModel, fitAssembly, lightAssembly, loadCadAssembly } from "./cadStudio";
 import RobotDiagram from "./RobotDiagram";
-
-export function disposeModel(model) {
-  const geometries = new Set();
-  const materials = new Set();
-  model.traverse((object) => {
-    if (object.isInstancedMesh) object.dispose();
-    if (object.geometry) geometries.add(object.geometry);
-    const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
-    objectMaterials.filter(Boolean).forEach((material) => materials.add(material));
-  });
-  geometries.forEach((geometry) => geometry.dispose());
-  materials.forEach((material) => {
-    Object.values(material).forEach((value) => {
-      if (value?.isTexture) value.dispose();
-    });
-    material.dispose();
-  });
-}
-
-export function createDisplayWheel() {
-  const wheel = new THREE.Group();
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x252b28, roughness: 0.9 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0xa8b6af, metalness: 0.55, roughness: 0.35 });
-  const hubMaterial = new THREE.MeshStandardMaterial({ color: 0x343e38, metalness: 0.25, roughness: 0.5 });
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.033, 48), rubber);
-  tire.rotation.x = Math.PI / 2;
-  wheel.add(tire);
-
-  for (const side of [-1, 1]) {
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.003, 8, 40), metal);
-    rim.position.z = side * 0.017;
-    wheel.add(rim);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.005, 24), hubMaterial);
-    hub.rotation.x = Math.PI / 2;
-    hub.position.z = side * 0.019;
-    wheel.add(hub);
-    const spokes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.005, 0.024, 0.004), metal, 6);
-    const spokeTransform = new THREE.Object3D();
-    for (let spokeIndex = 0; spokeIndex < 6; spokeIndex += 1) {
-      const angle = spokeIndex * Math.PI / 3;
-      spokeTransform.position.set(Math.sin(angle) * 0.019, Math.cos(angle) * 0.019, side * 0.017);
-      spokeTransform.rotation.z = -angle;
-      spokeTransform.updateMatrix();
-      spokes.setMatrixAt(spokeIndex, spokeTransform.matrix);
-    }
-    spokes.instanceMatrix.needsUpdate = true;
-    wheel.add(spokes);
-  }
-
-  const treads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.008, 0.007, 0.036), rubber, 32);
-  const treadTransform = new THREE.Object3D();
-  for (let treadIndex = 0; treadIndex < 32; treadIndex += 1) {
-    const angle = treadIndex * Math.PI / 16;
-    treadTransform.position.set(Math.sin(angle) * 0.047, Math.cos(angle) * 0.047, 0);
-    treadTransform.rotation.z = -angle;
-    treadTransform.updateMatrix();
-    treads.setMatrixAt(treadIndex, treadTransform.matrix);
-  }
-  treads.instanceMatrix.needsUpdate = true;
-  wheel.add(treads);
-  return wheel;
-}
 
 export default function RobotModel({ paused = false }) {
   const containerRef = useRef(null);
@@ -97,30 +37,25 @@ export default function RobotModel({ paused = false }) {
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
     const assembly = new THREE.Group();
     scene.add(assembly);
-    scene.add(new THREE.HemisphereLight(0xf2fff6, 0x66746a, 3.5));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 5);
-    keyLight.position.set(-4, 5, 4);
-    scene.add(keyLight);
-    const edgeLight = new THREE.DirectionalLight(0xd1ffca, 3);
-    edgeLight.position.set(3, 2, -4);
-    scene.add(edgeLight);
-    const fillLight = new THREE.DirectionalLight(0xffffff, 2);
-    fillLight.position.set(-3, 0, -4);
-    scene.add(fillLight);
+    lightAssembly(scene);
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const abortController = new AbortController();
     const displayWheels = [];
     let disposed = false;
     let failed = false;
     let loaded = false;
     let inView = true;
-    let modelSize = new THREE.Vector3(2.4, 2, 1.5);
+    const direction = new THREE.Vector3(-1, 0.42, 0.85).normalize();
+    const target = new THREE.Vector3(0, -0.095, 0);
+    let frameCamera;
+    let distance = 0;
     let previousFrame = 0;
     let animationTime = 0;
 
     const render = () => {
-      if (!disposed && !failed) renderer.render(scene, camera);
+      if (disposed || failed || !frameCamera) return;
+      distance = frameCamera(direction, distance);
+      renderer.render(scene, camera);
     };
 
     const resize = () => {
@@ -129,11 +64,7 @@ export default function RobotModel({ paused = false }) {
       if (!width || !height || disposed || failed) return;
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      const verticalFov = THREE.MathUtils.degToRad(camera.fov);
-      const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
-      const distance = Math.max(modelSize.y / (2 * Math.tan(verticalFov / 2)), Math.max(modelSize.x, modelSize.z) / (2 * Math.tan(horizontalFov / 2))) * 1.42;
-      camera.position.copy(new THREE.Vector3(-1, 0.42, 0.85).normalize().multiplyScalar(distance));
-      camera.lookAt(0, 0.04, 0);
+      distance = 0;
       camera.updateProjectionMatrix();
       render();
     };
@@ -181,36 +112,17 @@ export default function RobotModel({ paused = false }) {
 
     async function loadAssembly() {
       try {
-        const response = await fetch("/models/talos-assembly.glb", { signal: abortController.signal });
-        if (!response.ok) throw new Error("CAD preview unavailable");
-        const gltf = await new GLTFLoader().parseAsync(await response.arrayBuffer(), "/models/");
+        const { model } = await loadCadAssembly();
         if (disposed || failed) {
-          disposeModel(gltf.scene);
+          disposeModel(model);
           return;
         }
-        gltf.scene.updateMatrixWorld(true);
-        const originalMaterials = new Set();
-        gltf.scene.traverse((object) => {
-          if (!object.isMesh) return;
-          const oldMaterials = Array.isArray(object.material) ? object.material : [object.material];
-          oldMaterials.forEach((material) => originalMaterials.add(material));
-          object.material = new THREE.MeshStandardMaterial({
-            color: /Head|Face/.test(object.name) ? 0x252b28 : 0x38433c,
-            metalness: 0.15,
-            roughness: 0.55,
-          });
-        });
-        originalMaterials.forEach((material) => material.dispose());
-        assembly.add(gltf.scene);
+        assembly.add(model);
 
-        for (const [name, side] of [["Left_Wheel_Leg-1", -1], ["Right_Wheel_Leg_-2", 1]]) {
-          const leg = gltf.scene.getObjectByName(name);
-          if (!leg) continue;
-          const wheel = createDisplayWheel();
-          wheel.position.copy(leg.localToWorld(new THREE.Vector3(0, -0.122, 0)));
-          wheel.position.z += side * 0.025;
-          assembly.add(wheel);
-          displayWheels.push(wheel);
+        for (const side of ["left", "right"]) {
+          const rig = createCadLegRig(model, side, createDisplayWheel);
+          rig.alignReference();
+          displayWheels.push(rig.wheel);
         }
 
         const bounds = new THREE.Box3().setFromObject(assembly);
@@ -218,7 +130,7 @@ export default function RobotModel({ paused = false }) {
         const scale = 2 / bounds.getSize(new THREE.Vector3()).y;
         assembly.children.forEach((child) => child.position.sub(center));
         assembly.scale.setScalar(scale);
-        modelSize = bounds.getSize(new THREE.Vector3()).multiplyScalar(scale);
+        frameCamera = fitAssembly(assembly, camera, target);
         loaded = true;
         setRenderState("ready");
         resize();
@@ -234,7 +146,6 @@ export default function RobotModel({ paused = false }) {
 
     return () => {
       disposed = true;
-      abortController.abort();
       updatePlaybackRef.current = null;
       resizeObserver.disconnect();
       intersectionObserver.disconnect();

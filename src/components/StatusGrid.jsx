@@ -1,140 +1,94 @@
-export default function StatusGrid({ status, currentCommand, speed }) {
-  const lastStopReason = String(status.lastStopReason || "none").trim();
-  const lastStopAngleDeg = Number(status.lastStopAngleDeg);
-  const fallAngleLimitDeg = Number(status.fallAngleLimitDeg);
-  const hasStopReason = lastStopReason.toLowerCase() !== "none";
+import { useState } from "react";
+import { ageLabel, firmwareName, hipReading, hips, imuIssue, operationSummary } from "../services/robotHealth";
+import { commandBlocker, V18 } from "../services/controlProtocol.mjs";
 
+const numeric = (value, unit = "", digits = 0) => Number.isFinite(value) ? value.toFixed(digits) + unit : "—";
+const switchLabel = value => typeof value !== "boolean" ? "Unknown" : value ? "On" : "Off";
+const pair = (left, right, unit) => Number.isFinite(left) && Number.isFinite(right) ? left + " / " + right + " " + unit : "—";
+
+function HipCard({ status, side }) {
+  const sample = hipReading(status, side);
+  const history = status.firmware === V18 && status[side + "FieldHistory"];
+  return <section className="hip-report">
+    <div><b>{side === "left" ? "Left" : "Right"} AS5600</b><span className={"op-pill " +
+      (sample.healthy ? status.cloudSignal === "live" ? "active" : "" : "warn")}>{sample.label}</span></div>
+    <strong>{numeric(sample.angle, "°", 2)}</strong>
+    <span>{sample.field} · {sample.raw ?? "—"} counts</span>
+    <small>Sample age at source: {numeric(sample.age, " ms")}</small>
+    {history && <small>Since boot: {history.weak} weak · {history.strong} strong · {history.missing} missing · {history.busErrors} bus errors
+      {history.lastWeakRaw >= 0 && " · last weak at " + history.lastWeakRaw + " counts"}</small>}
+  </section>;
+}
+
+export default function StatusGrid({ status, speed }) {
+  const [expanded, setExpanded] = useState(false);
+  const [title, detail, tone] = operationSummary(status);
+  const last = status.updatedAt > 0;
+  const delayed = status.cloudSignal !== "live";
+  const protocol = commandBlocker(status);
+  const imu = imuIssue(status);
   const items = [
-    {
-      label: "Command",
-      value: `${formatCommand(currentCommand)} · ${speed}%`,
-      led: currentCommand === "stop" ? "off" : "on",
-    },
-    {
-      label: "Height live / target",
-      value: status.heightCalibrationValid && status.heightCm
-        ? `${Number(status.heightCm).toFixed(1)} / ${Number(status.targetHeightCm || 0).toFixed(1)} cm`
-        : "Uncalibrated",
-      led: status.standingEnabled ? "on" : "neutral",
-    },
-    {
-      label: "Extension live / target",
-      value: status.heightCalibrationValid ? `${Number(status.extensionPercent || 0).toFixed(0)} / ${Number(status.targetExtensionPercent || 0).toFixed(0)}%` : "Uncalibrated",
-      led: status.heightCalibrationValid ? "on" : "warn",
-    },
-    {
-      label: "Wheel authority",
-      value: `${Number(status.wheelAuthorityPercent || 0).toFixed(0)}% · ${Number(status.scheduledWheelMaxOutputUs || 0).toFixed(0)} µs`,
-      led: status.heightCalibrationValid ? "on" : "warn",
-    },
-    {
-      label: "Wheel pulses",
-      value: `${status.wheelLeftUs} / ${status.wheelRightUs} µs`,
-      led: status.balancingEnabled ? "on" : "neutral",
-    },
-    {
-      label: "Leg pulses",
-      value: `${status.legLeftUs} / ${status.legRightUs} µs`,
-      led: "neutral",
-    },
-    {
-      label: "Encoder angles",
-      value: `${Number(status.leftEncoderDeg || 0).toFixed(1)}° / ${Number(status.rightEncoderDeg || 0).toFixed(1)}°`,
-      led: status.encodersHealthy ? "on" : "warn",
-    },
-    {
-      label: "Encoder velocity",
-      value: `${Number(status.leftEncoderVelocityDps || 0).toFixed(1)} / ${Number(status.rightEncoderVelocityDps || 0).toFixed(1)}°/s`,
-      led: status.encodersHealthy ? "on" : "warn",
-    },
-    {
-      label: "Leg state",
-      value: `${formatCommand(status.leftLegDriveState || "neutral")} / ${formatCommand(status.rightLegDriveState || "neutral")}`,
-      led: status.standingEnabled ? "on" : "neutral",
-    },
-    {
-      label: "Roll / yaw rate",
-      value: `${Number(status.roll || 0).toFixed(1)}° / ${Number(status.yawRate || 0).toFixed(1)}°/s`,
-      led: "neutral",
-    },
-    {
-      label: "Acceleration",
-      value: `${Number(status.accelMagnitudeG || 0).toFixed(2)} g`,
-      led: Math.abs(Number(status.accelMagnitudeG || 0) - 1) < 0.2 ? "on" : "warn",
-    },
-    {
-      label: "Wi-Fi RSSI",
-      value: status.online ? `${status.wifiRssi} dBm` : "Offline",
-      led: status.wifiRssi > -67 ? "on" : "neutral",
-    },
-    {
-      label: "Sensors",
-      value: `IMU ${status.imuErrors || 0} · ENC ${status.encoderErrors || 0}`,
-      led: Number(status.imuErrors || 0) === 0 && status.encodersHealthy ? "on" : "warn",
-    },
-    {
-      label: "Controller",
-      value: formatCommand(status.autoState || "offline"),
-      led: status.balancingEnabled ? "on" : status.online ? "neutral" : "warn",
-    },
-    {
-      label: "Predicted pitch",
-      value:
-        status.predictedAngle !== null &&
-        status.predictedAngle !== undefined &&
-        Number.isFinite(Number(status.predictedAngle))
-        ? `${Number(status.predictedAngle).toFixed(2)}°`
-        : "--",
-      led: status.balancingEnabled ? "on" : "neutral",
-    },
-    {
-      label: "Last stop / limit",
-      value: `${formatStopReason(lastStopReason)} · ${
-        Number.isFinite(lastStopAngleDeg) ? lastStopAngleDeg.toFixed(1) : "--"
-      }° / ${Number.isFinite(fallAngleLimitDeg) ? fallAngleLimitDeg.toFixed(0) : "--"}°`,
-      led: hasStopReason ? "warn" : "neutral",
-    },
+    ["Firmware", firmwareName(status)],
+    ["Controller report", status.firmware === V18 ? ageLabel(status.controlUpdatedAt) : "No V18 heartbeat"],
+    ["Pose report", ageLabel(status.updatedAt)],
+    ["Authority", status.controlOwner || "Unknown"],
+    ["Device login reported", status.firmware === V18 ? switchLabel(status.deviceAuthEnabled) : "Not reported"],
+    ["Saved arm switch", status.savedArmRequested ? "ON · legacy" : "No ON request"],
+    ["ESP32 arm request", status.armEdgePending ? "Pending" : switchLabel(status.armRequested)],
+    ["Leg hold / balance", switchLabel(status.standingEnabled) + " / " + switchLabel(status.balancingEnabled)],
+    ["Previous stop", (status.lastStopReason || "—").replaceAll("-", " ")],
+    ["Wheel pulses · L / R", pair(status.wheelLeftUs, status.wheelRightUs, "µs")],
+    ["Leg pulses · L / R", pair(status.legLeftUs, status.legRightUs, "µs")],
+    ["Pose / control boot", (status.poseBootId ?? "—") + " / " + (status.controlBootId ?? "—")],
+    ["Controller state", status.state || "—"],
+    ["Pitch / roll", numeric(status.tilt, "°", 2) + " / " + numeric(status.roll, "°", 2)],
+    ["IMU sample", typeof status.imuSampleHealthy !== "boolean" ? "Unknown" : status.imuSampleHealthy ? "OK" : "Invalid"],
+    ["IMU errors", numeric(status.imuErrors)],
+    ["IMU calibration", status.firmware === V18 && Number.isInteger(status.imuCalibrationSamples) ? status.imuCalibrationSamples + " / 700" : "—"],
+    ["Loop rate", numeric(status.measuredControlHz, " Hz", 1)],
+    ["IMU to output", numeric(status.imuReadToOutputUs, " µs")],
+    ["Tracking error", status.standingEnabled ? numeric(status.legTrackingErrorDeg, "°", 2) : "Hold off"],
+    ["Maximum hip speed", numeric(status.legTrackingSpeedDps, "°/s", 1)],
+    ["Steady hold", pair(status.legSettledMs, status.legSettleRequiredMs, "ms")],
+    ["Pose / control epoch", (status.poseSafetyEpoch ?? "—") + " / " + (status.controlSafetyEpoch ?? "—")],
+    ["Hip sensor errors", numeric(status.encoderErrors)],
+    ["Relative extension", status.heightCalibrationValid && status.encodersHealthy ? numeric(status.extensionPercent, "%", 1) : "Unavailable"],
+    ["Bent / extended saved", switchLabel(status.bentHeightCaptured) + " / " + switchLabel(status.extendedHeightCaptured)],
+    ["Drive request limit", numeric(speed, "%")],
+    ["Wi-Fi signal", numeric(status.wifiRssi, " dBm")],
+    ["Fall cutoff", status.cutoffReported ? numeric(status.fallAngleLimitDeg, "°") : "Unconfirmed"],
+    ["Gyro / yaw rate", numeric(status.gyroY, "°/s", 1) + " / " + numeric(status.yawRate, "°/s", 1)],
+    ["Acceleration", numeric(status.accelMagnitudeG, " g", 2)],
+    ["Wheel authority", numeric(status.wheelAuthorityPercent, "%")],
+    ["Predicted pitch", numeric(status.predictedAngle, "°", 2)],
+    ["Last command", status.lastCommand || "—"],
   ];
 
-  return (
-    <section className="panel telemetry-panel" aria-labelledby="telemetry-heading">
-      <div className="panel-heading">
-        <div>
-          <span className="section-kicker">Telemetry</span>
-          <h2 id="telemetry-heading">Robot telemetry</h2>
-          <p className="panel-sub">{status.online ? "Live feedback from the ESP32" : "Last reported values · robot offline"}</p>
-        </div>
-      </div>
-      <div className="telemetry-list">
-        {items.map((item) => (
-          <article className="telemetry-item" key={item.label}>
-            <span className="telemetry-label">
-              <span className={`telemetry-led telemetry-led--${item.led}`} />
-              {item.label}
-            </span>
-            <strong
-              className={
-                item.value.length > 14
-                  ? "telemetry-value telemetry-value--small"
-                  : "telemetry-value"
-              }
-            >
-              {item.value}
-            </strong>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function formatCommand(command) {
-  return command.charAt(0).toUpperCase() + command.slice(1);
-}
-
-function formatStopReason(reason) {
-  return reason
-    .replaceAll("_", " ")
-    .replaceAll("-", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return <section className="panel telemetry-detail">
+    <div className="op-heading">
+      <div><span className="op-kicker">{status.demo ? "Offline · simulation" : "Cloud · ESP32"}</span><h2>Controller diagnostics</h2></div>
+      <span className={"op-pill " + (delayed ? "warn" : "")}>{!last ? "No report" : delayed ? "Last report only" : "Recent"}</span>
+    </div>
+    <div className={"readiness " + tone}><div><strong>{title}</strong><p>{detail}</p></div></div>
+    {last && <>
+      <p className="op-sub">Pose updated {new Date(status.updatedAt).toLocaleString()}. Full controller fields can be older.
+        {delayed ? " Historical readings below do not confirm the current state." : ""}</p>
+      <div className="hip-reports">{hips.map(side => <HipCard key={side} side={side} status={status} />)}</div>
+      {imu && <p className="op-notice">{imu} Keep outputs off for sensor checks.</p>}
+      {protocol && <p className="op-sub">{protocol}</p>}
+      {!protocol && <div className="block-reasons">
+        <p>Hold: {status.holdBlockedReason || "No reported blocker"}</p>
+        <p>Stand: {status.standBlockedReason || "No reported blocker"}</p>
+        <p>Balance: {status.balanceBlockedReason || "No reported blocker"}</p>
+      </div>}
+      <dl className="diag-table">
+        {items.slice(0, expanded ? items.length : 10).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+      <button className="op-button" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Fewer readings" : "All readings"}
+      </button>
+      {status.actionAck?.message && <p className="op-sub">Last device result: {status.actionAck.message}</p>}
+    </>}
+    <p className="op-sub">Pulses are output commands, not supply voltage or proof of movement. The two AS5600 sensors measure the hips, not wheel rotation.</p>
+  </section>;
 }
