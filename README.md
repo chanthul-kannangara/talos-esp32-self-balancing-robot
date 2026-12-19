@@ -2,13 +2,19 @@
 
 [![TALOS · Articulated two-wheel robot · ESP32, React and MuJoCo](docs/images/talos.png)](https://chanthul.web.app/projects/talos)
 
-TALOS is a two-wheeled research prototype with articulated legs. I built it to study how leg position affects balance. An ESP32 reads body motion and hip angles, a React dashboard shows the robot's posture, and a MuJoCo model lets me compare controllers under repeatable conditions.
+I built TALOS to study how leg position affects the balance of a two-wheeled robot. An ESP32 reads body motion and hip angles. A React dashboard shows the robot’s posture, and a MuJoCo model lets me compare controllers under repeatable conditions.
 
-**[Prototype photos](https://chanthul.web.app/projects/talos) · [Reproduce the results](docs/VERIFICATION.md) · [Dashboard](docs/DASHBOARD.md) · [Chanthul Kannangara](https://github.com/chanthul-kannangara)**
+**[Five-page study (PDF)](docs/TALOS-192-Simulation-Trials.pdf) · [Interactive comparison](https://chanthul.web.app/projects/talos#part-06) · [Prototype photos](https://chanthul.web.app/projects/talos#part-07)**
 
-**Prototype status** — V17 is the last firmware tested on the supported robot. V18 has passed compile and host checks. Encoder alignment and calibration remain open, and the physical robot has yet to demonstrate unsupported balance.
+| Explore the engineering | Where to start |
+| --- | --- |
+| Embedded control | [V18 firmware source](firmware/TALOS_V18_Control_Candidate/src) · [Host tests](firmware/TALOS_V18_Control_Candidate/tools) |
+| Dashboard | [React source](src) · [Offline demo guide](docs/DASHBOARD.md) |
+| Simulation | [MuJoCo scripts](tools/cae) · [Trial data](outputs/talos-2026-12-13/experiment/summary.csv) · [Reproduce the results](docs/VERIFICATION.md) |
 
-## December 2026 · Why staying upright was only part of the test
+**Prototype status** — V17 is the last firmware tested on the supported robot. V18 has passed compile and host checks only. I still need to align and calibrate the hip encoders and demonstrate unsupported balance on hardware.
+
+## December 2026 · How speed changed the result
 
 I ran **192 MuJoCo trials** across eight combinations of controller settings and starting conditions. Each combination faced the same 24 scenarios. The table compares the baseline and tuned settings. A full pass required ten seconds upright, controlled speed, accurate pitch and hip position, and limited joint overtravel.
 
@@ -49,6 +55,10 @@ The [desktop dashboard](docs/images/Dashboard-ready.png) and [mobile controls](d
 
 ## From mechanism to measurement
 
+[![TALOS on the workbench with both leg linkages extended](docs/images/talos-prototype.webp)](https://chanthul.web.app/projects/talos#part-07)
+
+*The physical prototype with its legs extended. [See the other positions](https://chanthul.web.app/projects/talos#part-07).*
+
 - **Mechanics.** Two articulated legs change the position of the body relative to the wheel axles. The dashboard draws the [13-component SOLIDWORKS export](public/models/README.md) with separate wheels and fastener overlays. Its inferred pivots still require physical calibration.
 - **Sensing.** An MPU6050 supplies inertial measurements. Two AS5600 encoders report hip angles. Those sensors cannot measure wheel speed, so the simulator's base speed needs an independent physical reference.
 - **Firmware.** The dashboard limits [V17](firmware/TALOS_V17_Stable_Control/README.md) to monitoring and **All off**. [V18](firmware/TALOS_V18_Control_Candidate/README.md) adds command ordering, acknowledgements, freshness checks and separate sensor fault reporting.
@@ -75,3 +85,5 @@ The October PPO policy survived 22 of 24 trials and met the combined accuracy ta
 Mass distribution, motor response, contact behaviour and joint play still require measurements. The screening FEA uses assumed material properties. No control gains from the study have been approved for the prototype.
 
 Source code is covered by the [MIT license](LICENSE). Third-party components retain their own licenses, including [DM Sans](public/fonts/dm-sans-OFL.txt). The [October publication notes](docs/PUBLICATION.md) explain the scope of the historical archive.
+
+[Chanthul Kannangara](https://github.com/chanthul-kannangara) · [Engineering portfolio](https://chanthul.web.app/) · [LinkedIn](https://www.linkedin.com/in/chanthul-kannangara/)
