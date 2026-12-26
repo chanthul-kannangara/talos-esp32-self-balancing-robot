@@ -59,11 +59,13 @@ try {
   await set(device(status), { online: true, updatedAt: Date.now() });
   await update(device(status), { tilt: -1.2 });
   assert.equal((await get(operator("robot"))).val().status.tilt, -1.2);
+  await update(operator(control), { speed: 100 });
   for (const clientRef of [anonymous, other]) {
     await deny(get(clientRef(control)));
     await deny(get(clientRef("robot")));
     await deny(update(clientRef(status), { online: true }));
-    await deny(update(clientRef(control), { armed: true }));
+    // Use a valid payload so only the caller's role can cause the denial.
+    await deny(update(clientRef(control), { speed: 100 }));
     await deny(set(clientRef("talosRoles/other"), "operator"));
   }
   await deny(update(operator(status), { online: false }));
@@ -82,8 +84,9 @@ try {
     assert.equal((await get(device(control))).val().actionRequest.id, request.id);
   }
   await update(operator(control), actionPatch(null));
-  assert.equal((await get(device(control))).val().armed, false);
-  assert.equal((await get(device(control))).val().actionRequest, undefined);
+  const stopped = (await get(device(control))).val();
+  assert.equal(stopped.armed, false);
+  assert.equal(stopped.actionRequest, undefined);
   console.log("PASS: local emulator roles, no anonymous access, device-only status, operator actions, capture, legacy rejection and All off");
 } finally {
   clearTimeout(deadline);

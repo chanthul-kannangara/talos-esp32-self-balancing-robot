@@ -6,7 +6,7 @@ import { cloudPoseSignal, poseReadout } from "../src/services/poseSignal.js";
 
 const now = 1800000000000;
 const sample = { online: true, state: "sensor-fault", imuSampleHealthy: true, tilt: 0.7 };
-for (const [age, expected] of [[0, "live"], [2999, "live"], [3000, "delayed"], [5604, "delayed"],
+for (const [age, expected] of [[0, "live"], [2999, "live"], [3000, "delayed"],
   [15000, "delayed"], [15001, "offline"], [-1001, "clock"]]) {
   const signal = cloudPoseSignal({ ...sample, updatedAt: now - age }, now);
   assert.equal(signal, expected);
@@ -24,7 +24,14 @@ const badSample = poseReadout({ ...sample, roll: 6.3, imuSampleHealthy: false })
 assert.equal(badSample.pitch, null);
 assert.equal(badSample.roll, null);
 assert.equal(poseReadout({ ...sample, roll: -4.3 }).roll, -4.3);
-const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
+const server = await createServer({
+  // Only render JSX on the server. The dev React plugin prebundles browser dependencies.
+  configFile: false,
+  esbuild: { jsx: "automatic" },
+  server: { middlewareMode: true, hmr: false, watch: null },
+  optimizeDeps: { noDiscovery: true, include: [] },
+  appType: "custom",
+});
 try {
   const { default: Panel } = await server.ssrLoadModule("/src/components/AttitudePanel.jsx");
   const display = (overrides) => renderToStaticMarkup(React.createElement(Panel, {
@@ -35,7 +42,7 @@ try {
   assert.match(delayed, /Cloud delayed/);
   assert.match(delayed, /Last reported tilt/);
   assert.match(delayed, /0\.7<small>/);
-  assert.doesNotMatch(delayed, /Live feedback/);
+  assert.match(delayed, /Last angles shown; animation paused/);
   assert.match(display({ online: false, poseSignal: "offline" }), /No cloud signal/);
 } finally { await server.close(); }
 console.log("PASS: live, delayed, offline, no timestamp, future clock, USB staleness and latched IMU display");

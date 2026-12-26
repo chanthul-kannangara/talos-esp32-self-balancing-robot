@@ -17,8 +17,9 @@ const stand = createActionRequest(status, "stand", { bootId: 100, action: "balan
 assert.equal(stand.action, "stand");
 assert.deepEqual(actionPatch(stand, now), { actionRequest: stand });
 const off = createActionRequest(status, "off", {}, now, "off");
-assert.deepEqual(actionPatch(off, now), { armed: false, command: "stop", actionRequest: off, motionRevision: now, emergencyStopNonce: now });
-assert.deepEqual(actionPatch(null, now), { ...actionPatch(off, now), actionRequest: null });
+const stopped = { armed: false, command: "stop", motionRevision: now, emergencyStopNonce: now };
+assert.deepEqual(actionPatch(off, now), { ...stopped, actionRequest: off });
+assert.deepEqual(actionPatch(null, now), { ...stopped, actionRequest: null });
 assert.equal(stand.bootId, 42);
 assert.equal(stand.safetyEpoch, 3);
 assert.equal(stand.deadlineMs, 20000);

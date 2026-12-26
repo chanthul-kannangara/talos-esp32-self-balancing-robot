@@ -71,12 +71,15 @@ assert.equal(active.frames.length, 0);
 await active.push(fragmented.slice(20));
 await active.push(encode({ seq: 0xffffffff }) + encode({ seq: 0 }) + encode({ seq: 0xffffffff }));
 await active.push(encode({ seq: 0 }));
-await active.push(encode({ seq: 3, boot: 410, f: "imu-timeout" }));
-assert.deepEqual(active.frames.map(frame => frame.poseSequence), [0xfffffffe, 0, 3]);
+// A repeated sequence number is valid only across a boot change.
+await active.push(encode({ seq: 0, boot: 410, f: "imu-timeout" }));
+assert.deepEqual(active.frames.map(frame => [frame.poseBootId, frame.poseSequence]),
+  [[409, 0xfffffffe], [409, 0], [410, 0]]);
 assert.equal(active.frames.at(-1).usbImuFault, true);
 clock = 2500;
 pulse();
 await tick();
+assert.deepEqual(active.commands, ["pose-stream on", "pose-stream on"]);
 clock = 3001;
 pulse();
 await active.finish();

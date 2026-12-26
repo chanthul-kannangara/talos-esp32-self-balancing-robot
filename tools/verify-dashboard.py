@@ -170,7 +170,8 @@ with sync_playwright() as harness:
         dimensions=page.evaluate('''()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]''')
         assert dimensions[1]<=dimensions[0]+1, (dimensions,page.locator('.workspace-tab.is-active').inner_text())
         assert page.locator('.cutoff button').is_visible()
-        assert not any(word in page.locator('body').inner_text() for word in ['NaN','undefined','Infinity'])
+        text = page.locator('body').inner_text()
+        assert not any(word in text for word in ['NaN','undefined','Infinity'])
     def calibrated(**fields):
         status(heightCalibrationValid=True,extendedHeightCaptured=True,bentHeightCaptured=True,
                leftExtendedEncoderDeg=349.8,rightExtendedEncoderDeg=86.4,extensionPercent=44.3,
@@ -189,7 +190,8 @@ with sync_playwright() as harness:
     assert 31<left<33 and 29<right<31
     show("Control-desktop",True)
     page.evaluate("""()=>{Object.assign(window.fixture.status,{leftEncoderRaw:3500,leftEncoderDeg:3500*360/4096,rightMagneticStatus:55,rightEncoderRaw:624,rightEncoderDeg:624*360/4096,encodersHealthy:false,updatedAt:Date.now()});window.emitStatus(window.fixture)}""")
-    page.wait_for_timeout(440)
+    page.wait_for_function("([node, previous]) => Number(node.dataset.leftBend) > previous + 9",
+                           arg=[cad.element_handle(), left])
     assert float(cad.get_attribute('data-left-bend'))>left+9 and float(cad.get_attribute('data-right-bend'))==right
     print("PASS pitch and roll mapping, independent healthy hip, weak hip held")
     tab("telemetry")
@@ -199,21 +201,34 @@ with sync_playwright() as harness:
     page.get_by_text('Inspect recorded leg test',exact=True).click()
     page.wait_for_selector('.trace-replay .pose-model[data-render-state=ready]')
     page.get_by_role('button',name='Next sample',exact=True).click()
-    page.wait_for_timeout(330)
+    page.wait_for_function("node => Number(node.dataset.leftBend) > 4", arg=cad.element_handle())
     assert page.locator('.play-caption b').inner_text()=='Left bent'
-    assert float(cad.get_attribute('data-left-bend'))>4
     page.get_by_role('button',name='Side',exact=True).click()
     page.get_by_role('button',name='Play',exact=True).click()
     page.get_by_role('button',name='Pause',exact=True).click()
     assert page.evaluate("()=>window.writes.length")==writes_before
     print('PASS recorded leg test and no view writes')
-    for width,height in [(1366,768),(820,1024),(390,844),(320,640)]:
+    sizes = [(1366,768),(820,1024),(390,844),(320,640)]
+
+    def resize_view(width, height):
         page.set_viewport_size({'width':width,'height':height})
-        for section in ['control','posture','telemetry','connections','tuning']:
-            tab(section)
-            if section=='telemetry': legacy()
-            else: calibrated()
-            reset_scroll()
+        # Keep the same mock alive while exercising its responsive layout.
+        page.evaluate("""async () => {
+          const now = Date.now();
+          window.fixture.status.updatedAt = now;
+          if (window.fixture.status.controlUpdatedAt != null) window.fixture.status.controlUpdatedAt = now;
+          window.emitStatus(window.fixture);
+          window.scrollTo({top:0,behavior:'instant'});
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+        }""")
+        page.wait_for_function("window.scrollY === 0")
+
+    for section in ['control','posture','telemetry','connections','tuning']:
+        tab(section)
+        if section=='telemetry': legacy()
+        else: calibrated()
+        for width,height in sizes:
+            resize_view(width, height)
             check_fit()
             if section=='control' and width in (390,1366):
                 page.wait_for_selector('.pose-model[data-render-state=ready]')
@@ -223,15 +238,17 @@ with sync_playwright() as harness:
             if section=='connections':
                 assert page.get_by_text('Open viewer',exact=True).is_visible()
             if section=='telemetry' and width==390: show('Telemetry-phone',True)
-        if width in (390,1366):
-            tab('control')
-            page.locator('button.theme-toggle').click()
-            calibrated(standingEnabled=True,legsSettled=True,legSettledMs=1200)
-            reset_scroll()
-            check_fit()
-            show('Control-dark-'+str(width),True)
-            page.locator('button.theme-toggle').click()
-        print("PASS five views at",width)
+    tab('control')
+    calibrated(standingEnabled=True,legsSettled=True,legSettledMs=1200)
+    for width,height in [(1366,768),(390,844)]:
+        resize_view(width, height)
+        page.locator('button.theme-toggle').click()
+        page.locator('html[data-theme=dark]').wait_for()
+        page.wait_for_selector('.pose-model[data-render-state=ready]')
+        check_fit()
+        show('Control-dark-'+str(width),True)
+        page.locator('button.theme-toggle').click()
+    print("PASS five views at four viewport sizes")
     assert page.evaluate("()=>window.writes.length")==writes_before
     assert len(cad_fetches)==1, len(cad_fetches)
     print('PASS a single CAD download across all workspace views')
