@@ -59,8 +59,10 @@ class ReleaseCriteria(unittest.TestCase):
         def strict(label):
             return {r['name'] for r in rows if r['controller'] == label and
                     r['fixture'] and r['centered'] and score(r)[3]}
-        self.assertEqual(strict('initial') ^ strict('fit'), {'height_0.18'})
-        self.assertEqual([len(strict(k)) for k in ('initial', 'fit')], [18, 17])
+        initial, fit = strict('initial'), strict('fit')
+        self.assertEqual(initial - fit, {'height_0.18'})
+        self.assertEqual(fit - initial, set())
+        self.assertEqual((len(initial), len(fit)), (18, 17))
 
     def test_tampered_evidence_is_rejected(self):
         rows = read_json(DECEMBER / 'episodes.json')

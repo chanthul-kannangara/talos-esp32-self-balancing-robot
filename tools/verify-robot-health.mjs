@@ -29,19 +29,13 @@ assert.equal(ageLabel(undefined, now), "Not received");
 assert.equal(imuIssue(ready), "");
 assert.equal(sensorIssue(ready), "");
 assert.equal(controlIssue(ready, now), "");
-assert.equal(issue(ready), "");
-assert.equal(issue(ready, "capture-bent"), "");
-assert.equal(issue(ready, "capture-extended"), "");
 assert.match(issue(ready, "stand"), /endpoints/);
-assert.equal(issue(changed({ heightCalibrationValid: true }), "stand"), "");
 assert.match(issue(ready, "balance"), /hold/);
 assert.match(issue(changed({ legSettledMs: 1199 }, hold), "balance"), /settled/);
 assert.match(issue(changed({ heightTrajectoryActive: true }, hold), "balance"), /trajectory/);
 assert.equal(issue(changed({ balanceBlockedReason: "No IMU" }, hold), "balance"), "No IMU");
-assert.equal(issue(hold, "balance"), "");
 assert.equal(poseReadout(hold).label, "Leg hold");
 assert.equal(poseReadout(active).label, "Balance on");
-assert.equal(issue(active, "forward"), "");
 assert.match(issue(active, "height"), /balance off/);
 assert.match(issue(changed({ requestedMode: "balance-only" }, active), "forward"), /Manual/);
 assert.match(issue(hold, "capture-extended"), /neutral/);
@@ -50,6 +44,12 @@ assert.match(issue(changed({ heightCalibrationValid: true }, active), "stand"), 
 assert.equal(issue(changed({ heightCalibrationValid: true }, hold), "height"), "");
 assert.equal(issue(changed({ benchMode: true, benchModeActive: true, extendedHeightCaptured: true }, hold), "joint"), "");
 assert.notEqual(supportKey(ready), supportKey(changed({ controlSafetyEpoch: 4 })));
+// Every fault must start from a state where the requested action is allowed.
+const controls = [
+  ["hold-current", ready], ["capture-extended", ready], ["capture-bent", ready],
+  ["stand", changed({ heightCalibrationValid: true })], ["balance", hold], ["forward", active],
+];
+for (const [action, base] of controls) assert.equal(issue(base, action), "", action);
 for (const updates of [
   { firmware: V17 }, { online: false }, { databaseConnected: false }, { controlUpdatedAt: now - 5001 },
   { controlOwner: "serial" }, { savedArmRequested: true }, { armRequested: true }, { state: undefined },
@@ -61,10 +61,14 @@ for (const updates of [
   { leftMagneticStatus: 0x33 }, { rightMagneticStatus: 0x37 }, { leftMagneticStatus: 0x28 },
   { rightMagneticStatus: 7 }, { leftEncoderDeg: 360 }, { encodersHealthy: false },
 ]) {
-  const suspect = changed(updates);
-  for (const action of ["hold-current", "capture-extended", "capture-bent", "stand", "balance", "forward"])
-    assert.ok(issue(suspect, action), action + " " + Object.keys(updates));
-  assert.equal(issue(suspect, "off"), "");
+  for (const [action, base] of controls) {
+    // A balancing robot already has armRequested. Simulate a pending edge instead.
+    const fault = action === "forward" && updates.armRequested ? { armEdgePending: true } : updates;
+    const suspect = changed(fault, base);
+    assert.notDeepEqual(suspect, base, action + " must change the control state");
+    assert.ok(issue(suspect, action), action + " " + Object.keys(fault));
+  }
+  assert.equal(issue(changed(updates), "off"), "");
 }
 assert.match(imuIssue(changed({ state: "sensor-fault", imuFaultReason: "imu-motion" })), /varied.*latched/);
 assert.equal(pendingArm(changed({ online: false, armRequested: true }), now), false);
@@ -81,8 +85,9 @@ assert.equal(createVisualPose(ready, { ...reference, bootId: 77 }, true).visualL
 const calibrated = changed({ extendedHeightCaptured: true });
 assert.equal(createVisualPose(calibrated).visualLegPoseTrusted, true);
 const weak = changed({ leftMagneticStatus: 0x37, encodersHealthy: false }, calibrated);
-assert.equal(createVisualPose(weak).leftVisualAvailable, false);
-assert.equal(createVisualPose(weak).rightVisualAvailable, true);
+const partial = createVisualPose(weak);
+assert.equal(partial.leftVisualAvailable, false);
+assert.equal(partial.rightVisualAvailable, true);
 assert.equal(createVisualPose(weak, null, true).visualLegPoseTrusted, false);
 assert.equal(createVisualPose(changed({ leftEncoderI2cOk: false }, weak), null, true).leftVisualAvailable, false);
 assert.equal(createVisualPose(changed({ controlBootId: 88 }, calibrated)).visualLegPoseAvailable, false);
@@ -90,8 +95,9 @@ let samples = appendPose([], ready, now);
 assert.equal(appendPose(samples, ready), samples);
 for (let step = 1; step < 300; step++) samples = appendPose(samples, changed({ updatedAt: now + step, wifiSsid: "secret" }));
 assert.equal(samples.length, historyLimit);
-assert.equal(csvTrace(samples).includes("secret"), false);
-assert.equal(csvTrace(samples).trim().split("\r\n").length, historyLimit + 1);
+const csv = csvTrace(samples);
+assert.equal(csv.includes("secret"), false);
+assert.equal(csv.trim().split("\r\n").length, historyLimit + 1);
 assert.equal(appendPose(samples, changed({ poseBootId: 6 })).length, 1);
 assert.equal(appendPose(samples, changed({ poseTransport: "usb", poseSequence: 0 })).length, 1);
 assert.deepEqual(angleChanges([359, 0, 1, null, 8, 7].map(angle => ({ left: { angle } })), "left"),

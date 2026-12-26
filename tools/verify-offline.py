@@ -37,6 +37,10 @@ with sync_playwright() as harness:
         expect(page.locator("#view-" + name)).to_be_visible()
         check_upright()
 
+    def after_paint(locator):
+        locator.evaluate("""node => new Promise(done =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())))""")
+
     def model():
         canvas = page.locator(".pose-model[data-render-state=ready] .pose-model__canvas:visible")
         expect(canvas).to_have_attribute("data-cad-parts", "13")
@@ -148,6 +152,7 @@ with sync_playwright() as harness:
     expect(drive).to_have_text("forward")
     expect(drive).to_have_text("stop")
     button("Left").click()
+    expect(drive).to_have_text("left")
     button("Stop drive").click()
     expect(drive).to_have_text("stop")
     expect(button("Balancing")).to_be_visible()
@@ -250,7 +255,8 @@ with sync_playwright() as harness:
     assert entries and all(row.split(",")[1] == "demo" for row in entries)
     tab("connections")
     expect(button("Open viewer")).to_be_disabled()
-    assert not page.locator(".saved-network__actions button:enabled").count()
+    expect(page.locator(".saved-network__actions button")).to_have_count(4)
+    expect(page.locator(".saved-network__actions button:enabled")).to_have_count(0)
     tab("tuning")
     layout_check()
     print("PASS demo posture: linked height, independent angles, bench isolation, measured readouts, demo-only CSV")
@@ -284,10 +290,10 @@ with sync_playwright() as harness:
     for width, height in [(1366, 768), (820, 940), (390, 844), (320, 720)]:
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("scrollTo(0,0)")
-        model()
+        canvas = model()
         picker = page.locator(".monitor .view-picker").bounding_box()
-        assert picker["y"] + picker["height"] <= model().bounding_box()["y"] + 1, (width, picker)
-        assert page.locator(".drive-pad button").evaluate_all("""nodes => nodes.every(node => {
+        assert picker["y"] + picker["height"] <= canvas.bounding_box()["y"] + 1, (width, picker)
+        assert page.locator(".drive-pad button").evaluate_all("""nodes => nodes.length === 5 && nodes.every(node => {
             const box = node.getBoundingClientRect();
             return box.width >= 44 && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1;
         })""")
@@ -325,15 +331,20 @@ with sync_playwright() as harness:
     open_file("TALOS-Review.html")
     show("Offline-review")
     button("Play trial").click()
-    expect(page.get_by_label("Simulation time", exact=True)).to_have_value(re.compile("^(?:[5-9]|[1-9][0-9]+)$"))
+    timeline = page.get_by_label("Simulation time", exact=True)
+    expect(timeline).to_have_value(re.compile("^(?:[5-9]|[1-9][0-9]+)$"))
     button("Pause trial").click()
-    assert int(page.get_by_label("Simulation time", exact=True).input_value()) >= 5
+    expect(button("Play trial")).to_be_visible()
+    paused = timeline.input_value()
+    # A lower bound alone also passes if playback never stops.
+    after_paint(timeline)
+    assert timeline.input_value() == paused
     page.locator(".trial-picker").select_option(index=4)
     button("Play trial").click()
     expect(button("Next frame")).to_be_disabled()
     expect(model()).to_have_attribute("data-pitch", "38.66")
     page.locator(".lab-details summary").click()
-    expect(page.locator(".lab-details tbody tr")).to_have_count(8)
+    expect(page.locator(".lab-details tbody tr:visible")).to_have_count(8)
     button("CAD explorer").click()
     button("Side").click()
     for label in ["Left hip", "Right hip"]:
@@ -353,11 +364,14 @@ with sync_playwright() as harness:
     expect(page.locator(".play-caption b")).to_have_text("Left bent")
     page.wait_for_function("() => Number(document.querySelector('.pose-model__canvas').dataset.leftBend) > 4")
     show("Recorded-hips")
-    for width in [820, 390, 320]:
-        page.set_viewport_size({"width": width, "height": 820})
-        for mode in ["MuJoCo", "CAD explorer", "Leg test"]:
-            button(mode).click()
-            model()
+    # Switch WebGL scenes once each. Exercise all nine layout combinations.
+    for mode in ["MuJoCo", "CAD explorer", "Leg test"]:
+        button(mode).click()
+        expect(button(mode)).to_have_attribute("aria-pressed", "true")
+        for width in [820, 390, 320]:
+            page.set_viewport_size({"width": width, "height": 820})
+            canvas = model()
+            after_paint(canvas)
             layout_check()
     assert not errors and not network, (errors, network)
     print("PASS offline lab: 8 batches, trial playback, CAD heights, pitch and roll, encoder replay, mobile layouts")
