@@ -1,11 +1,17 @@
+import argparse
 from pathlib import Path
 import re
-import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-out = Path(sys.argv[1]).resolve()
-out.mkdir(parents=True, exist_ok=True)
+parser = argparse.ArgumentParser(description="Check both standalone TALOS exports in Chrome.", allow_abbrev=False)
+parser.add_argument("output", type=Path, help="Screenshot directory whose parent contains the HTML exports")
+parser.add_argument("--smoke", choices=("dashboard", "review"),
+                    help="Check only the selected export's initial desktop view, without screenshots")
+args = parser.parse_args()
+out = args.output.resolve()
+if not args.smoke:
+    out.mkdir(parents=True, exist_ok=True)
 errors = []
 network = []
 
@@ -100,12 +106,34 @@ with sync_playwright() as harness:
             return Math.abs(Number(data.leftBend)-left)<.1 && Math.abs(Number(data.rightBend)-right)<.1;
         }""", arg=[left, right])
 
-    open_file("TALOS-Dashboard.html")
+    def open_dashboard():
+        open_file("TALOS-Dashboard.html")
+        expect(page.locator(".pose-model")).to_have_attribute("data-pose-source", "demo")
+        angles(32, 30)
+        expect(button("Hold current")).to_be_disabled()
+        expect(button("Balance on")).to_be_disabled()
+
+    def open_review():
+        open_file("TALOS-Review.html")
+        expect(page.locator(".pose-model")).to_have_attribute("data-pose-source", "simulation")
+        expect(page.locator(".trial-picker option")).to_have_count(5)
+        expect(button("Play trial")).to_be_enabled()
+
+    if args.smoke:
+        if args.smoke == "dashboard":
+            open_dashboard()
+        else:
+            open_review()
+        layout_check()
+        assert not errors and not network, (errors, network)
+        browser.close()
+        print(f"PASS {args.smoke} smoke only (initial desktop view, no interaction tests or screenshots)")
+        raise SystemExit(0)
+
+    open_dashboard()
     support = page.locator(".op-check input:visible")
     cutoff = page.locator(".demo-bar button")
     choose = page.get_by_label("Demo scenario")
-    expect(page.locator(".pose-model")).to_have_attribute("data-pose-source", "demo")
-    angles(32, 30)
     show("Dashboard-demo")
     for label, view in [("Side", "side"), ("Front", "front"), ("3D", "iso")]:
         button(label).click()
@@ -322,7 +350,7 @@ with sync_playwright() as harness:
     print("PASS demo restrictions: weak magnet, IMU fault, V17, disconnected, mobile navigation and persistent cutoff")
 
     page.set_viewport_size({"width": 1440, "height": 950})
-    open_file("TALOS-Review.html")
+    open_review()
     show("Offline-review")
     button("Play trial").click()
     expect(page.get_by_label("Simulation time", exact=True)).to_have_value(re.compile("^(?:[5-9]|[1-9][0-9]+)$"))
