@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from pathlib import Path
 import sys
 
@@ -18,7 +18,10 @@ with sync_playwright() as harness:
         page.screenshot(path=str(out/(name+'.png')),full_page=full,animations="disabled",timeout=12000)
     def go(url):
         page.goto(base+url,wait_until="domcontentloaded",timeout=25000)
-        page.wait_for_timeout(1500)
+        if url == '?mock':
+            page.wait_for_function("typeof window.emitStatus === 'function' && !!window.fixture")
+        page.locator('.cutoff button' if url else 'input[type=password]').wait_for()
+        page.evaluate("document.fonts.ready")
     def status(**fields):
         page.evaluate("""fields => {const now = Date.now();window.emitStatus({control:{armed:false,speed:40,mode:'manual'},status:{online:true,firmware:'talos-control-v18-candidate',controlProtocolVersion:2,controlBootId:42,poseBootId:42,poseSafetyEpoch:1,leftEncoderI2cOk:true,rightEncoderI2cOk:true,leftEncoderRaw:3616,rightEncoderRaw:642,legSettledMs:0,legSettleRequiredMs:1200,legTrackingSpeedDps:0.6,legTrackingErrorDeg:0.3,heightTrajectoryActive:false,controlSafetyEpoch:1,controlUptimeMs:14000,controlUpdatedAt:now,updatedAt:now,standingEnabled:false,balancingEnabled:false,state:'disarmed',armRequested:false,emergencyStopActive:false,controlOwner:'dashboard',tilt:-1.2,roll:3.2,gyroY:-0.1,pidOutput:0,leftEncoderDeg:317.8,rightEncoderDeg:56.4,leftMagneticStatus:39,rightMagneticStatus:39,leftEncoderSampleAgeMs:4,rightEncoderSampleAgeMs:3,leftEncoderSign:1,rightEncoderSign:1,encodersHealthy:true,imuSampleHealthy:true,measuredControlHz:499.8,legLeftUs:1500,legRightUs:1500,wheelLeftUs:1500,wheelRightUs:1500,armEdgePending:false,legsSettled:false,holdBlockedReason:'',standBlockedReason:'',balanceBlockedReason:'',heightCalibrationValid:false,benchModeActive:false,jointControlSupported:true,...fields}})}""",fields)
         page.wait_for_timeout(210)
@@ -27,8 +30,10 @@ with sync_playwright() as harness:
         page.evaluate("""()=>{window.fixture.control.armed=true;window.emitStatus(window.fixture)}""")
         page.wait_for_timeout(200)
     def tab(id):
-        page.locator('#tab-'+id).click()
-        page.wait_for_timeout(250)
+        selector = page.locator('#tab-'+id)
+        selector.click()
+        expect(selector).to_have_attribute('aria-selected', 'true')
+        expect(page.locator('#view-'+id)).to_be_visible()
     go('?mock')
     assert page.evaluate("typeof window.emitStatus === 'function'")
     def button(text):
@@ -177,7 +182,7 @@ with sync_playwright() as harness:
                leftBendLimitDeg=51,rightBendLimitDeg=50,deviceAuthEnabled=True,lastStopReason='manual-stop',**fields)
     def reset_scroll():
         page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
-        page.wait_for_timeout(180)
+        page.wait_for_function("window.scrollY === 0")
     tab('control')
     calibrated(standingEnabled=True,legSettledMs=780)
     page.wait_for_selector('.pose-model[data-render-state=ready]')
