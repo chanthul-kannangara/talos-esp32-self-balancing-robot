@@ -1,6 +1,8 @@
 import argparse
+import atexit
 import math
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import mujoco
@@ -26,7 +28,7 @@ class NotSettled(Exception):
 
 class WheelMemory:
     def __init__(self, env, gains):
-        self.lookup = FeedbackPolicy(env)
+        self.lookup = env.lookup
         self.gains = gains
         self.correction = np.zeros(2)
         self.command = 0.0
@@ -63,9 +65,20 @@ class ReleaseTrial(TalosEnv):
         axle = (self.data.body("left_wheel").xpos + self.data.body("right_wheel").xpos) / 2
         center = self.data.subtree_com[self.torso_id]
         self.nominal_pitch = math.atan2(axle[0] - center[0], center[2] - axle[2])
+        self.lookup = FeedbackPolicy(self)
+        self._trim_target = None
         self.supported = False
         self.fixture_lag = 1.0
         self.actor = None
+
+    def balance_trim(self):
+        # Randomization leaves the CAD geometry and hip offsets unchanged.
+        # Capture both angles by value because step() updates q_target in place.
+        target = tuple(self.q_target)
+        if target != self._trim_target:
+            self._trim = super().balance_trim()
+            self._trim_target = target
+        return self._trim
 
     def reset(self, seed=None, options=None):
         observation, info = super().reset(seed=seed, options=options)
@@ -102,6 +115,27 @@ class ReleaseTrial(TalosEnv):
         raise NotSettled("settling-timeout")
 
 
+_worker_trial = None
+
+
+def _init_worker(source):
+    # Each study owns its pool. Only the child processes keep a compiled model.
+    global _worker_trial
+    _worker_trial = ReleaseTrial(source, 10)
+    atexit.register(_worker_trial.close)
+
+
+@contextmanager
+def _trial_for_job(source, seconds):
+    if _worker_trial is None or _worker_trial.output != Path(source):
+        with closing(ReleaseTrial(source, seconds)) as trial:
+            yield trial
+    else:
+        # run_case creates a fresh controller and rollout performs a seeded reset.
+        _worker_trial.max_frames = round(seconds / PERIOD)
+        yield _worker_trial
+
+
 def run_case(env, gains, case, seconds, supported, archived=False):
     env.randomize = case.get("randomize", False)
     env.fixture_lag = case.get("lag_factor", 1.0)
@@ -126,7 +160,11 @@ def run_case(env, gains, case, seconds, supported, archived=False):
 
 def assess(job):
     source, gains, cases = job
-    env = ReleaseTrial(source, 3.0)
+    with _trial_for_job(source, 3.0) as env:
+        return _score_cases(env, gains, cases)
+
+
+def _score_cases(env, gains, cases):
     scores = []
     steps = 0
     for case in cases:
@@ -139,7 +177,6 @@ def assess(job):
         score = (len(trace) / 150 + 1.0 * summary["survived"] + 1.0 * summary["strict"]
                  - 0.15 * min(10.0, error) - 0.2 * summary["wheel_saturation_fraction"])
         scores.append(score)
-    env.close()
     return float(np.mean(scores)), steps
 
 
@@ -167,9 +204,8 @@ def fit(source, workers, seed, generations, population, center):
 
 def evaluate(job):
     source, label, gains, supported, case = job
-    env = ReleaseTrial(source, 10)
-    summary, trace = run_case(env, gains, case, 10, supported, label == "prior")
-    env.close()
+    with _trial_for_job(source, 10) as env:
+        summary, trace = run_case(env, gains, case, 10, supported, label == "prior")
     return {"controller": label, "fixture": supported, **summary}, trace
 
 
@@ -190,7 +226,7 @@ def study(args):
             cases.append({**case, "centered": centered,
                           "pitch_deg": state["pitch_deg_truth"] + (center if centered else 0)})
     env.close()
-    with ProcessPoolExecutor(max_workers=args.workers) as workers:
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_worker, initargs=(source,)) as workers:
         gains, history = fit(source, workers, args.seed, args.generations, args.population, center)
         save_json(output / "search.json", {"seed": args.seed, "gains": gains.tolist(), "history": history,
                   "population": args.population, "sim_only": True, "algorithm": "cross-entropy policy search",
