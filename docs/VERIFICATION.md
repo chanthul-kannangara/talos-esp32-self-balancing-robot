@@ -43,6 +43,12 @@ At the 180 mm target with the fixture and centred pitch, seed 97001 produced 0.0
 
 The reference run used Python 3.13.1 and MuJoCo 3.15.0 on Windows. Choose a new output directory for every run. The following PowerShell commands keep generated files away from the historical archive.
 
+Before a long run in an existing checkout, check the four archived Python inputs with the command below. Each should report `w/lf`. A fresh checkout uses the line endings specified in [`.gitattributes`](../.gitattributes). Older Windows checkouts can still have `w/crlf`, which changes the source fingerprints even when every measurement matches. Use a fresh worktree to preserve any local edits.
+
+```sh
+git ls-files --eol tools/cae/analyse.py tools/cae/talos_env.py tools/cae/train_feedback.py tools/cae/training_session.py
+```
+
 ```powershell
 py -3.13 -m venv .venv-mujoco
 $python = ".\.venv-mujoco\Scripts\python.exe"

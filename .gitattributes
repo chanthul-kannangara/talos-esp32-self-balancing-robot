@@ -1,1 +1,6 @@
 *.pdf binary
+# The commissioning study fingerprints these sources byte for byte.
+tools/cae/analyse.py text eol=lf
+tools/cae/talos_env.py text eol=lf
+tools/cae/train_feedback.py text eol=lf
+tools/cae/training_session.py text eol=lf
