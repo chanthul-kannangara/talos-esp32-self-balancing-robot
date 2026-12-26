@@ -40,6 +40,17 @@ Pinned versions are those actually used for this assessment. Availability on oth
 
 The extracted JSON, two STEP files and bundled `simulation/source-assembly.glb` allow reruns without SolidWorks or the original CAD folder. Re-extraction is optional and needs installed SolidWorks, the original assembly and interop DLL. `extract-native-cad.ps1` opens documents read-only and checks before/after source hashes. Its default paths are the original laptop's; use `-CadRoot` and `-OutputRoot` on another machine. Read its source before running; it opens/closes its own SolidWorks session. Original CAD files were not edited.
 
+## Recheck one December trial pair
+
+From the repository root with the [simulation dependencies](requirements.txt) installed, rerun the 180 mm comparison or substitute any case name from [episodes.csv](../../outputs/talos-2026-12-13/experiment/episodes.csv).
+
+```sh
+python -B tools/cae/check_pair.py height_0.18
+python -B tools/cae/test_check_pair.py
+```
+
+The checker simulates the baseline and saved tuned gains with the fixture and centred start. It compares every field in those two episode summaries with the archive and exits with an error on a mismatch. A matched episode can still fail the balance criteria. The command leaves the archive untouched and skips training, other cases, replays and hardware. Use the [full study procedure](../../docs/VERIFICATION.md#repeat-the-december-search) to repeat the search and verify all 192 trials.
+
 ## Offline training study (12 October 2026)
 
 `outputs/talos-training-2026-10-12/README.md` records actual local PPO training, final fresh-seed tests, saved policies/normalization, traces and labelled MuJoCo replays. Across four stages/branches, 393,216 training transitions were executed. The final candidate survived 22 of 24 ten-second cases but passed zero full balance/posture accuracy tests: it relied on the model's soft hip limits and did not hold its leg target. No weights or simulator gains were transferred to ESP32, and no firmware or hardware was changed. Use `training_session.py --help` and `training_audit.py` for bounded, offline-only reproduction; the source CAD and dated assessment remain preserved. Survival is not successful height control or hardware validation.
