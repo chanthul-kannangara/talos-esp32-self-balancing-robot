@@ -9,14 +9,8 @@ import json
 from pathlib import Path
 import sys
 
-import mujoco
-import numpy as np
-from gymnasium.utils.env_checker import check_env
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools' / 'cae'))
-from talos_env import TalosEnv
-from training_session import load_policy, rollout
 
 
 def digest(path):
@@ -24,6 +18,12 @@ def digest(path):
 
 
 def verify():
+    import mujoco
+    import numpy as np
+    from gymnasium.utils.env_checker import check_env
+    from talos_env import TalosEnv
+    from training_session import load_policy, rollout
+
     folders = [ROOT / 'outputs' / name for name in (
         'talos-cae-2026-10-11', 'talos-pivot-model-2026-10-12',
         'talos-training-2026-10-12')]
