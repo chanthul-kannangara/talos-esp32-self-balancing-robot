@@ -14,6 +14,19 @@ Install dependencies with `pnpm install --frozen-lockfile` first. The standalone
 
 [Mobile example](images/Dashboard-phone-active.png) · [Offline review](images/Offline-review.png) · [CAD assembly and rig limitations](../public/models/README.md)
 
+## Check a standalone export
+
+The [offline check](../tools/verify-offline.py) uses Python with Playwright and an installed Google Chrome. Run from the repository root. For a quick check after `pnpm demo` or `pnpm review`, choose the matching command. Only that HTML file needs to exist.
+
+```sh
+python tools/verify-offline.py verification --smoke dashboard
+python tools/verify-offline.py verification --smoke review
+```
+
+Each smoke check opens the initial desktop view, checks the 13-part model, fonts, layout and content security policy, and watches for browser errors and network requests. The dashboard check verifies the initial hip angles and disabled controls. The review check verifies the five trial choices and playback button.
+
+Before release, build both exports and run `python tools/verify-offline.py verification`. This default runs the full interaction, playback and mobile layout tests and saves screenshots. Smoke checks skip those steps. For custom locations, pass a screenshot directory whose parent contains the exported HTML files.
+
 ## Interpreting the display
 
 - The [control protocol](../src/services/controlProtocol.mjs) checks firmware identity, device uptime, report age, boot ID, sequence and safety epoch. A request, its acknowledgement and the reported state are distinct. Pose packets alone cannot renew the command heartbeat.
