@@ -2,6 +2,8 @@
 
 The quickest review reads only CSV and JSON. A second path regenerates the December study in a new directory. The scripts do not send commands to a physical robot.
 
+For a repeatable run with independent checks in parallel, see [Local verification](LOCAL_CI.md). Run `python -B tools/ci.py --list` to inspect the commands and their dependencies first.
+
 ## Check the records
 
 Run from the root of the repository with Python 3.10 or later.
