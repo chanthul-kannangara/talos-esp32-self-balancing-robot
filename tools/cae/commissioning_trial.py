@@ -173,6 +173,18 @@ def evaluate(job):
     return {"controller": label, "fixture": supported, **summary}, trace
 
 
+def evaluate_for_review(job):
+    """Discard non-replay frames before sending results through the process pool."""
+    summary, trace = evaluate(job)
+    if summary["controller"] != "fit" or summary["name"] not in ("nominal_pitch_+0", "push_+1N") or not trace:
+        return summary, None
+    keys = ("time_s", "pitch_deg", "roll_deg", "left_hip_deg", "right_hip_deg",
+            "base_x_m", "left_wheel_action")
+    return summary, {"case": summary["name"], "centered": summary["centered"], "fixture": summary["fixture"],
+                     "outcome": summary["outcome"], "frames": [
+                         [round(row[key], 4) for key in keys] for row in trace]}
+
+
 def study(args):
     output = args.output
     output.mkdir(exist_ok=False, parents=True)
@@ -211,13 +223,11 @@ def study(args):
         for label, parameters, fixture, centered in configs:
             cases = cases_by_center[centered]
             batch = []
-            for summary, trace in workers.map(evaluate, [(source, label, parameters, fixture, case) for case in cases]):
+            jobs = [(source, label, parameters, fixture, case) for case in cases]
+            for summary, replay in workers.map(evaluate_for_review, jobs):
                 batch.append(summary)
-                if label == "fit" and summary["name"] in ["nominal_pitch_+0", "push_+1N"] and trace:
-                    replays.append({"case": summary["name"], "centered": centered, "fixture": fixture,
-                                    "outcome": summary["outcome"], "frames": [
-                        [round(row[key], 4) for key in ["time_s", "pitch_deg", "roll_deg", "left_hip_deg",
-                         "right_hip_deg", "base_x_m", "left_wheel_action"]] for row in trace]})
+                if replay is not None:
+                    replays.append(replay)
             rows.extend(batch)
             counts = {"controller": label, "fixture": fixture, "centered": centered, "cases": len(batch),
                       "released": sum(row["duration_s"] > 0 for row in batch),
