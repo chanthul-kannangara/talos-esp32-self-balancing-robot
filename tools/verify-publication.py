@@ -20,7 +20,11 @@ from training_session import load_policy, rollout
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    checksum = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(128 * 1024), b''):
+            checksum.update(block)
+    return checksum.hexdigest()
 
 
 def verify():
@@ -65,7 +69,7 @@ def verify():
         'models': checked, 'finite_100_step_smoke_tests': True,
         'gymnasium_checker': 'passed', 'observations': 21, 'actions': 4,
         'policy_same_seed_reproducibility': True, 'policy_rollout_duration_s': durations,
-        'policy_sha256': digest(candidate / 'final.zip'),
+        'policy_sha256': evidence[candidate / 'final.zip'],
         'dated_evidence_unchanged': True, 'checked_evidence_files': len(evidence),
         'physical_robot_tested': False, 'hardware_export_approved': False,
     }
